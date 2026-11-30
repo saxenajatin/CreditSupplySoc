@@ -1,0 +1,17 @@
+{
+  "title": "$t(terms:dashboard)",
+  "totalMembers": "Total members",
+  "activeMembers": "Active members",
+  "pendingApplications": "Pending applications",
+  "newMembersThisMonth": "New members this month",
+  "shareCapital": "$t(terms:shareCapital)",
+  "cashInHand": "Cash in hand",
+  "bankBalance": "Bank balance",
+  "pendingApprovals": "Pending approvals",
+  "membersByBranch": "Members by branch",
+  "shareCapitalByBranch": "Share capital by branch",
+  "membersByStatus": "Members by status",
+  "admissionsTrend": "Admissions — last 12 months",
+  "asOf": "As of {{date}}",
+  "laterPhases": "Deposit, loan and collection figures appear here once those modules are set up."
+}

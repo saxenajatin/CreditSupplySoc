@@ -1,0 +1,35 @@
+{
+  "title": "$t(terms:approvals)",
+  "inbox": "મારી રાહ જોતી",
+  "myRequests": "મારી વિનંતીઓ",
+  "history": "નિર્ણય થયેલ",
+  "action": "વિનંતી",
+  "maker": "વિનંતી કરનાર",
+  "requestedAt": "વિનંતીની તારીખ",
+  "amount": "$t(terms:amount)",
+  "level": "સ્તર {{current}} / {{required}}",
+  "approve": "મંજૂર કરો",
+  "reject": "નામંજૂર કરો",
+  "withdraw": "પાછી ખેંચો",
+  "decisionRemarks": "નોંધ (નામંજૂર કરતી વખતે ફરજિયાત)",
+  "approved": "મંજૂર થયું અને અમલ થયો.",
+  "levelRecorded": "મંજૂરી નોંધાઈ. આગલા સ્તરની રાહ છે.",
+  "rejected": "વિનંતી નામંજૂર થઈ.",
+  "withdrawn": "વિનંતી પાછી ખેંચાઈ.",
+  "cannotDecide": "તમે આ વિનંતી પર નિર્ણય કરી શકતા નથી.",
+  "decisions": "નિર્ણયો",
+  "summary": "સારાંશ",
+  "statuses": { "PENDING": "બાકી", "APPROVED": "મંજૂર", "REJECTED": "નામંજૂર", "CANCELLED": "પાછી ખેંચાઈ", "FAILED": "નિષ્ફળ" },
+  "actionCodes": {
+    "MEMBER_ADMISSION": "સભ્ય પ્રવેશ",
+    "MEMBER_STATUS_CHANGE": "સભ્ય સ્થિતિ ફેરફાર",
+    "SHARE_ADDITIONAL": "વધારાના શેર",
+    "SHARE_REFUND": "શેર પરત",
+    "VOUCHER_REVERSAL": "વાઉચર રિવર્સલ"
+  },
+  "summaryKeys": {
+    "applicationNo": "અરજી નંબર", "name": "નામ", "shares": "શેર", "total": "કુલ રકમ", "paymentMode": "$t(terms:paymentMode)",
+    "duplicates": "સંભવિત ડુપ્લિકેટ", "memberNo": "$t(terms:memberNumber)", "action": "ક્રિયા", "reason": "કારણ", "refund": "પરત રકમ",
+    "txnType": "પ્રકાર", "amount": "$t(terms:amount)", "voucherNo": "$t(terms:voucherNumber)"
+  }
+}

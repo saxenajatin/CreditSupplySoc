@@ -1,0 +1,40 @@
+---
+description: Supabase project, cssl_ database object prefix, and no Supabase Storage uploads
+alwaysApply: true
+---
+
+# Supabase data rules
+
+Project name: shyamsparsh
+Project id: qvpkxvaowqwtvfsxofaz
+REST API: https://qvpkxvaowqwtvfsxofaz.supabase.co/rest/v1/
+
+Use this project for all database access. Do not point the app at another Supabase project or a hardcoded local schema name that bypasses it.
+Only the NestJS API talks to the database. Every `cssl_` table has RLS enabled with no policies, and access is revoked from `anon`/`authenticated`.
+
+## Object prefix
+
+Every database object starts with lowercase `cssl_`: tables, views, stored procedures/functions, triggers, sequences, enums, constraints and indexes.
+Full naming table: `docs/DEVELOPMENT_RULES.md` §1.
+
+```text
+cssl_members
+cssl_rd_accounts
+cssl_accounting_voucher_lines
+cssl_sp_post_voucher
+cssl_fn_next_number
+cssl_trg_ledger_entries_immutable
+```
+
+Do not create unprefixed objects such as `members` or `users`. Prisma models map with `@@map("cssl_...")`.
+
+## Files
+
+Do not upload files to Supabase Storage. Do not call the Storage API, create buckets, or store `supabase.co/storage` URLs.
+
+Keep uploads in the application's S3-compatible file store. Save only the storage key and metadata in `cssl_` tables.
+
+```text
+Bad:  supabase.storage.from('kyc').upload(...)
+Good: s3.putObject({ Bucket, Key }) then insert cssl_member_documents.storage_key
+```

@@ -1,0 +1,35 @@
+{
+  "title": "$t(terms:approvals)",
+  "inbox": "Waiting for me",
+  "myRequests": "My requests",
+  "history": "Decided",
+  "action": "Request",
+  "maker": "Requested by",
+  "requestedAt": "Requested on",
+  "amount": "$t(terms:amount)",
+  "level": "Level {{current}} of {{required}}",
+  "approve": "Approve",
+  "reject": "Reject",
+  "withdraw": "Withdraw",
+  "decisionRemarks": "Remarks (required when rejecting)",
+  "approved": "Approved and executed.",
+  "levelRecorded": "Approval recorded. Waiting for the next level.",
+  "rejected": "Request rejected.",
+  "withdrawn": "Request withdrawn.",
+  "cannotDecide": "You cannot decide this request.",
+  "decisions": "Decisions",
+  "summary": "Summary",
+  "statuses": { "PENDING": "Pending", "APPROVED": "Approved", "REJECTED": "Rejected", "CANCELLED": "Withdrawn", "FAILED": "Failed" },
+  "actionCodes": {
+    "MEMBER_ADMISSION": "Member admission",
+    "MEMBER_STATUS_CHANGE": "Member status change",
+    "SHARE_ADDITIONAL": "Additional shares",
+    "SHARE_REFUND": "Share refund",
+    "VOUCHER_REVERSAL": "Voucher reversal"
+  },
+  "summaryKeys": {
+    "applicationNo": "Application no.", "name": "Name", "shares": "Shares", "total": "Total amount", "paymentMode": "$t(terms:paymentMode)",
+    "duplicates": "Possible duplicates", "memberNo": "$t(terms:memberNumber)", "action": "Action", "reason": "Reason", "refund": "Refund amount",
+    "txnType": "Type", "amount": "$t(terms:amount)", "voucherNo": "$t(terms:voucherNumber)"
+  }
+}
