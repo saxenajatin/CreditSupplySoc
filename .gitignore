@@ -16,3 +16,4 @@ apps/api/storage/
 *.apk
 *.aab
 .DS_Store
+node_modules/
