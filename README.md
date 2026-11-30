@@ -83,3 +83,4 @@ BASE_URL=http://127.0.0.1:5173 ADMIN_PASSWORD=<super admin initial password> OUT
 - Every user-facing string, PDF label and error is translated; the API returns error codes, never English sentences.
 # CreditSupplySoc
 # CreditSupplySoc
+# CreditSupplySoc
