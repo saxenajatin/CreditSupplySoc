@@ -1,0 +1,19 @@
+node_modules/
+dist/
+build/
+coverage/
+.turbo/
+*.log
+.env
+.env.*
+!.env.example
+# local embedded postgres data + local file storage
+database/.pgdata*/
+storage/
+apps/api/storage/
+# expo
+.expo/
+*.apk
+*.aab
+.DS_Store
+node_modules/

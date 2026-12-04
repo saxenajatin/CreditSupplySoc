@@ -1,0 +1,23 @@
+{
+  "title": "$t(terms:dashboard)",
+  "totalMembers": "Total members",
+  "activeMembers": "Active members",
+  "pendingApplications": "Pending applications",
+  "newMembersThisMonth": "New members this month",
+  "shareCapital": "$t(terms:shareCapital)",
+  "cashInHand": "Cash in hand",
+  "bankBalance": "Bank balance",
+  "pendingApprovals": "Pending approvals",
+  "membersByBranch": "Members by branch",
+  "shareCapitalByBranch": "Share capital by branch",
+  "membersByStatus": "Members by status",
+  "admissionsTrend": "Admissions — last 12 months",
+  "asOf": "As of {{date}}",
+  "laterPhases": "Collection figures appear here once that module is set up.",
+  "savingsDeposits": "Savings deposits",
+  "rdDeposits": "Recurring deposits",
+  "fdDeposits": "Fixed deposits",
+  "fdMaturingSoon": "{{count}} maturing in 30 days",
+  "loansOutstanding": "Loans outstanding",
+  "loansOverdue": "{{count}} overdue · {{amount}}"
+}

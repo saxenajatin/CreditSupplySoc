@@ -1,0 +1,25 @@
+{
+  "temps": {
+    "manager@test.com": "NsHWwEH4qW8u#7a",
+    "agent@test.com": "U9RBosYNdg7a#7a"
+  },
+  "stage1": true,
+  "stage2": true,
+  "memberUrl": "http://localhost:5173/members/7f1bfdcc-55a3-4602-93e9-c33a9ceca145",
+  "customerMobile": "9876543210",
+  "stage3": true,
+  "accounts": {
+    "savings": "http://localhost:5173/savings/accounts/a18c9cc7-69ce-4996-9072-25a4ee9a4164",
+    "rd": "http://localhost:5173/rd/accounts/5831bee8-ed14-4590-88a0-5e79fb80cab3",
+    "pigmy": "http://localhost:5173/rd/accounts/612c2458-5b3b-49bf-8b41-a7a2cb4a64ee",
+    "fd1": "http://localhost:5173/fd/accounts/7cfba1ca-23c0-44b6-b861-d29c4c4a5732",
+    "fd2": "http://localhost:5173/fd/accounts/582214b3-50cc-4639-a577-e5ffbaee667c"
+  },
+  "stage4": true,
+  "savingsTxns": true,
+  "rdTxns": true,
+  "loanUrl": "http://localhost:5173/loans/36628d59-d6ed-451c-886d-7ce397ad41ae",
+  "loanRepaid": true,
+  "emi": "4443.00",
+  "stage5": true
+}

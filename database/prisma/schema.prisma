@@ -1,0 +1,2641 @@
+// Cooperative Credit & Supply Society Management System — database schema.
+// Rules: docs/DEVELOPMENT_RULES.md §1–§6.
+//   * Every object is prefixed `cssl_` (tables, enums, constraints, indexes).
+//   * Columns are snake_case. Business dates end in `_date` (DATE), timestamps end in `_at` (TIMESTAMPTZ).
+//   * Money is NUMERIC(18,2), rates NUMERIC(9,4). Posted ledger rows are immutable (see database/sql).
+//   * Stored procedures, triggers and check constraints live in database/sql and are appended to migrations.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ───────────────────────────── Enums ─────────────────────────────
+
+enum UserType {
+  STAFF
+  CUSTOMER
+
+  @@map("cssl_enum_user_type")
+}
+
+enum UserStatus {
+  ACTIVE
+  LOCKED
+  DISABLED
+
+  @@map("cssl_enum_user_status")
+}
+
+enum RecordStatus {
+  ACTIVE
+  INACTIVE
+
+  @@map("cssl_enum_record_status")
+}
+
+enum AccountNature {
+  ASSET
+  LIABILITY
+  EQUITY
+  INCOME
+  EXPENSE
+
+  @@map("cssl_enum_account_nature")
+}
+
+enum PeriodStatus {
+  OPEN
+  CLOSED
+  LOCKED
+
+  @@map("cssl_enum_period_status")
+}
+
+enum VoucherType {
+  JOURNAL
+  RECEIPT
+  PAYMENT
+  CONTRA
+  PURCHASE
+  SALES
+  OPENING
+  REVERSAL
+
+  @@map("cssl_enum_voucher_type")
+}
+
+enum DrCr {
+  DR
+  CR
+
+  @@map("cssl_enum_dr_cr")
+}
+
+enum ApprovalRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+  FAILED
+
+  @@map("cssl_enum_approval_request_status")
+}
+
+enum ApprovalDecision {
+  APPROVE
+  REJECT
+
+  @@map("cssl_enum_approval_decision")
+}
+
+/// Business-record approval state; kept separate from TxnStatus (rules §6).
+enum ApprovalState {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  REJECTED
+
+  @@map("cssl_enum_approval_state")
+}
+
+enum TxnStatus {
+  PENDING
+  POSTED
+  REVERSED
+  FAILED
+
+  @@map("cssl_enum_txn_status")
+}
+
+enum PaymentMode {
+  CASH
+  BANK_TRANSFER
+  CHEQUE
+  UPI
+  INTERNAL_TRANSFER
+
+  @@map("cssl_enum_payment_mode")
+}
+
+enum MemberStatus {
+  PENDING_APPROVAL
+  ACTIVE
+  SUSPENDED
+  TRANSFERRED
+  CLOSED
+  REJECTED
+  DECEASED
+
+  @@map("cssl_enum_member_status")
+}
+
+enum MemberType {
+  REGULAR
+  NOMINAL
+  ASSOCIATE
+
+  @@map("cssl_enum_member_type")
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+
+  @@map("cssl_enum_gender")
+}
+
+enum AddressType {
+  PERMANENT
+  CORRESPONDENCE
+
+  @@map("cssl_enum_address_type")
+}
+
+enum DocumentType {
+  PHOTO
+  SIGNATURE
+  PAN
+  AADHAAR
+  VOTER_ID
+  PASSPORT
+  DRIVING_LICENSE
+  RATION_CARD
+  ADDRESS_PROOF
+  BANK_PASSBOOK
+  OTHER
+
+  @@map("cssl_enum_document_type")
+}
+
+enum VerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+
+  @@map("cssl_enum_verification_status")
+}
+
+enum ShareTxnType {
+  ALLOTMENT
+  ADDITIONAL
+  REFUND
+
+  @@map("cssl_enum_share_txn_type")
+}
+
+enum MemberFeeType {
+  ADMISSION_FEE
+  MEMBERSHIP_FEE
+
+  @@map("cssl_enum_member_fee_type")
+}
+
+enum HolidayType {
+  PUBLIC
+  SOCIETY
+  WEEKLY_OFF_OVERRIDE
+
+  @@map("cssl_enum_holiday_type")
+}
+
+enum Language {
+  en
+  gu
+
+  @@map("cssl_enum_language")
+}
+
+enum SavingsAccountStatus {
+  PENDING_APPROVAL
+  ACTIVE
+  FROZEN
+  CLOSED
+  REJECTED
+
+  @@map("cssl_enum_savings_account_status")
+}
+
+enum SavingsFreezeType {
+  /// Deposits allowed, withdrawals blocked.
+  DEBIT
+  /// No transactions at all.
+  TOTAL
+
+  @@map("cssl_enum_savings_freeze_type")
+}
+
+enum SavingsTxnType {
+  DEPOSIT
+  WITHDRAWAL
+  INTEREST
+  CLOSURE
+
+  @@map("cssl_enum_savings_txn_type")
+}
+
+enum JobRunStatus {
+  QUEUED
+  RUNNING
+  COMPLETED
+  FAILED
+
+  @@map("cssl_enum_job_run_status")
+}
+
+enum RdFrequency {
+  DAILY
+  WEEKLY
+  MONTHLY
+
+  @@map("cssl_enum_rd_frequency")
+}
+
+enum RdAccountStatus {
+  PENDING_APPROVAL
+  ACTIVE
+  /// Maturity date reached; waiting for the maturity payout.
+  MATURED
+  CLOSED
+  REJECTED
+
+  @@map("cssl_enum_rd_account_status")
+}
+
+enum RdClosureType {
+  MATURITY
+  PREMATURE
+
+  @@map("cssl_enum_rd_closure_type")
+}
+
+enum RdInstallmentStatus {
+  PAID
+  PARTIAL
+  DUE
+  OVERDUE
+  UPCOMING
+
+  @@map("cssl_enum_rd_installment_status")
+}
+
+enum RdTxnType {
+  COLLECTION
+  INTEREST
+  CLOSURE
+
+  @@map("cssl_enum_rd_txn_type")
+}
+
+enum FdInterestType {
+  /// Interest is credited to the deposit and paid with the principal at closure.
+  CUMULATIVE
+  /// Interest is paid out periodically on the payout schedule.
+  NON_CUMULATIVE
+
+  @@map("cssl_enum_fd_interest_type")
+}
+
+enum FdPayoutFrequency {
+  MONTHLY
+  QUARTERLY
+  HALF_YEARLY
+  YEARLY
+  AT_MATURITY
+
+  @@map("cssl_enum_fd_payout_frequency")
+}
+
+enum FdAccountStatus {
+  PENDING_APPROVAL
+  ACTIVE
+  /// Maturity date reached; waiting for the maturity payout or renewal.
+  MATURED
+  CLOSED
+  REJECTED
+
+  @@map("cssl_enum_fd_account_status")
+}
+
+enum FdClosureType {
+  MATURITY
+  PREMATURE
+
+  @@map("cssl_enum_fd_closure_type")
+}
+
+enum FdPayoutStatus {
+  SCHEDULED
+  POSTED
+  /// Not reached because the deposit was closed early.
+  CANCELLED
+
+  @@map("cssl_enum_fd_payout_status")
+}
+
+enum FdTxnType {
+  DEPOSIT
+  INTEREST
+  INTEREST_PAYMENT
+  CLOSURE
+
+  @@map("cssl_enum_fd_txn_type")
+}
+
+enum FdRenewalMode {
+  PRINCIPAL_ONLY
+  PRINCIPAL_PLUS_INTEREST
+
+  @@map("cssl_enum_fd_renewal_mode")
+}
+
+enum TdsFormType {
+  FORM_15G
+  FORM_15H
+
+  @@map("cssl_enum_tds_form_type")
+}
+
+enum LoanCategory {
+  /// Unsecured; backed by guarantors.
+  PERSONAL
+  /// Backed by collateral (feature flag collateralLoansEnabled).
+  SECURED
+  /// Backed by gold ornaments (feature flag goldLoansEnabled).
+  GOLD
+
+  @@map("cssl_enum_loan_category")
+}
+
+enum LoanStatus {
+  APPLIED
+  /// Recommended by the loan officer; sanction approval pending.
+  RECOMMENDED
+  SANCTIONED
+  /// Disbursed; repayments running.
+  ACTIVE
+  CLOSED
+  REJECTED
+  CANCELLED
+
+  @@map("cssl_enum_loan_status")
+}
+
+enum LoanClosureType {
+  REPAID
+  FORECLOSED
+
+  @@map("cssl_enum_loan_closure_type")
+}
+
+enum LoanTxnType {
+  DISBURSEMENT
+  REPAYMENT
+  PART_PAYMENT
+  ADVANCE_ADJUSTMENT
+  FORECLOSURE
+
+  @@map("cssl_enum_loan_txn_type")
+}
+
+enum LoanDocumentType {
+  APPLICATION_FORM
+  IDENTITY_PROOF
+  ADDRESS_PROOF
+  INCOME_PROOF
+  BANK_STATEMENT
+  PROPERTY_PAPERS
+  VALUATION_REPORT
+  GUARANTOR_CONSENT
+  SIGNED_SANCTION_LETTER
+  SIGNED_AGREEMENT
+  OTHER
+
+  @@map("cssl_enum_loan_document_type")
+}
+
+enum LoanSecurityType {
+  GOLD
+  PROPERTY
+  VEHICLE
+  MACHINERY
+  OTHER
+
+  @@map("cssl_enum_loan_security_type")
+}
+
+enum LoanRiskGrade {
+  LOW
+  MEDIUM
+  HIGH
+
+  @@map("cssl_enum_loan_risk_grade")
+}
+
+/// Guarantor / security link to a loan. RELEASED when the loan closes; REMOVED before disbursement.
+enum LoanLinkStatus {
+  ACTIVE
+  RELEASED
+  REMOVED
+
+  @@map("cssl_enum_loan_link_status")
+}
+
+enum LoanChargeType {
+  CHEQUE_BOUNCE
+  NOTICE
+  LEGAL
+  OTHER
+
+  @@map("cssl_enum_loan_charge_type")
+}
+
+// ───────────────────────────── Society & configuration ─────────────────────────────
+
+model Society {
+  id                     String    @id(map: "cssl_pk_societies") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name                   String    @db.VarChar(200)
+  name_gu                String?   @db.VarChar(200)
+  short_name             String?   @db.VarChar(50)
+  registration_no        String    @db.VarChar(100)
+  registration_date      DateTime  @db.Date
+  society_type           String    @db.VarChar(100)
+  registered_address     String    @db.Text
+  registered_address_gu  String?   @db.Text
+  state                  String    @db.VarChar(100)
+  district               String    @db.VarChar(100)
+  area_of_operation      String?   @db.Text
+  authorized_activities  String[]  @default([])
+  pan                    String?   @db.VarChar(10)
+  tan                    String?   @db.VarChar(10)
+  gstin                  String?   @db.VarChar(15)
+  other_registrations    Json      @default("[]")
+  phone                  String?   @db.VarChar(20)
+  email                  String?   @db.VarChar(150)
+  website                String?   @db.VarChar(200)
+  logo_file_id           String?   @db.Uuid
+  fy_start_month         Int       @default(4) @db.SmallInt
+  timezone               String    @default("Asia/Kolkata") @db.VarChar(50)
+  currency_code          String    @default("INR") @db.Char(3)
+  default_language       Language  @default(en)
+  enabled_languages      Language[] @default([en, gu])
+  gujarati_numerals      Boolean   @default(false)
+  document_language      String    @default("en") @db.VarChar(10)
+  notification_language  Language  @default(en)
+  report_language        String    @default("en") @db.VarChar(10)
+  date_format            String    @default("DD/MM/YYYY") @db.VarChar(20)
+  created_at             DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at             DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
+  created_by             String?   @db.Uuid
+  updated_by             String?   @db.Uuid
+
+  branches        Branch[]
+  financial_years FinancialYear[]
+
+  @@map("cssl_societies")
+}
+
+model Branch {
+  id               String       @id(map: "cssl_pk_branches") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  society_id       String       @db.Uuid
+  code             String       @db.VarChar(20)
+  name             String       @db.VarChar(150)
+  name_gu          String?      @db.VarChar(150)
+  address          String?      @db.Text
+  address_gu       String?      @db.Text
+  district         String?      @db.VarChar(100)
+  phone            String?      @db.VarChar(20)
+  email            String?      @db.VarChar(150)
+  is_head_office   Boolean      @default(false)
+  opened_date      DateTime?    @db.Date
+  weekly_off_days  Int[]        @default([0])
+  status           RecordStatus @default(ACTIVE)
+  created_at       DateTime     @default(now()) @db.Timestamptz(6)
+  updated_at       DateTime     @default(now()) @updatedAt @db.Timestamptz(6)
+  created_by       String?      @db.Uuid
+  updated_by       String?      @db.Uuid
+
+  society    Society    @relation(fields: [society_id], references: [id], map: "cssl_fk_branches_society_id")
+  users      User[]
+  user_roles UserRole[]
+  members    Member[]
+  agents     Agent[]
+  agent_areas AgentArea[]
+  service_requests ServiceRequest[]
+
+  @@unique([code], map: "cssl_uq_branches_code")
+  @@map("cssl_branches")
+}
+
+model FinancialYear {
+  id          String       @id(map: "cssl_pk_financial_years") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  society_id  String       @db.Uuid
+  code        String       @db.VarChar(20)
+  start_date  DateTime     @db.Date
+  end_date    DateTime     @db.Date
+  status      PeriodStatus @default(OPEN)
+  closed_at   DateTime?    @db.Timestamptz(6)
+  closed_by   String?      @db.Uuid
+  created_at  DateTime     @default(now()) @db.Timestamptz(6)
+  created_by  String?      @db.Uuid
+
+  society Society            @relation(fields: [society_id], references: [id], map: "cssl_fk_financial_years_society_id")
+  periods AccountingPeriod[]
+  tds_declarations TdsDeclaration[]
+
+  @@unique([code], map: "cssl_uq_financial_years_code")
+  @@unique([start_date], map: "cssl_uq_financial_years_start_date")
+  @@map("cssl_financial_years")
+}
+
+model AccountingPeriod {
+  id                String       @id(map: "cssl_pk_accounting_periods") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  financial_year_id String       @db.Uuid
+  period_no         Int          @db.SmallInt
+  start_date        DateTime     @db.Date
+  end_date          DateTime     @db.Date
+  status            PeriodStatus @default(OPEN)
+  changed_at        DateTime?    @db.Timestamptz(6)
+  changed_by        String?      @db.Uuid
+
+  financial_year FinancialYear @relation(fields: [financial_year_id], references: [id], map: "cssl_fk_accounting_periods_financial_year_id")
+
+  @@unique([financial_year_id, period_no], map: "cssl_uq_accounting_periods_fy_period")
+  @@index([start_date, end_date], map: "cssl_idx_accounting_periods_dates")
+  @@map("cssl_accounting_periods")
+}
+
+/// Effective-dated configuration values (rules §7). `scope_key` is '*' or a branch id.
+model SystemSetting {
+  id             String   @id(map: "cssl_pk_system_settings") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  key            String   @db.VarChar(100)
+  scope_key      String   @default("*") @db.VarChar(64)
+  value          Json
+  effective_from DateTime @db.Date
+  remarks        String?  @db.Text
+  created_at     DateTime @default(now()) @db.Timestamptz(6)
+  created_by     String?  @db.Uuid
+
+  @@unique([key, scope_key, effective_from], map: "cssl_uq_system_settings_key_scope_from")
+  @@map("cssl_system_settings")
+}
+
+/// Number series definition. Counters live in cssl_number_counters and are advanced by cssl_fn_next_number.
+model NumberSeries {
+  id           String   @id(map: "cssl_pk_number_series") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code         String   @db.VarChar(50)
+  /// '*' for the society-wide definition or a branch id for a branch-specific override.
+  scope_key    String   @default("*") @db.VarChar(64)
+  /// Tokens: {BRANCH} {FY} {YYYY} {YY} {MM} {SEQ:n}
+  template     String   @db.VarChar(100)
+  reset_yearly Boolean  @default(false)
+  per_branch   Boolean  @default(false)
+  start_value  BigInt   @default(1)
+  description  String?  @db.VarChar(200)
+  updated_at   DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+  updated_by   String?  @db.Uuid
+
+  counters NumberCounter[]
+
+  @@unique([code, scope_key], map: "cssl_uq_number_series_code_scope")
+  @@map("cssl_number_series")
+}
+
+model NumberCounter {
+  id         String @id(map: "cssl_pk_number_counters") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  series_id  String @db.Uuid
+  scope_key  String @db.VarChar(130)
+  last_value BigInt
+
+  series NumberSeries @relation(fields: [series_id], references: [id], map: "cssl_fk_number_counters_series_id")
+
+  @@unique([series_id, scope_key], map: "cssl_uq_number_counters_series_scope")
+  @@map("cssl_number_counters")
+}
+
+model Holiday {
+  id           String      @id(map: "cssl_pk_holidays") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// '*' = all branches, otherwise a branch id.
+  scope_key    String      @default("*") @db.VarChar(64)
+  holiday_date DateTime    @db.Date
+  name         String      @db.VarChar(150)
+  name_gu      String?     @db.VarChar(150)
+  holiday_type HolidayType @default(PUBLIC)
+  is_working   Boolean     @default(false)
+  created_at   DateTime    @default(now()) @db.Timestamptz(6)
+  created_by   String?     @db.Uuid
+
+  @@unique([scope_key, holiday_date], map: "cssl_uq_holidays_scope_date")
+  @@map("cssl_holidays")
+}
+
+// ───────────────────────────── Users, roles & security ─────────────────────────────
+
+model User {
+  id                    String     @id(map: "cssl_pk_users") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_type             UserType
+  username              String     @db.VarChar(80)
+  password_hash         String?    @db.Text
+  pin_hash              String?    @db.Text
+  full_name             String     @db.VarChar(150)
+  full_name_gu          String?    @db.VarChar(150)
+  email                 String?    @db.VarChar(150)
+  mobile                String?    @db.VarChar(15)
+  employee_code         String?    @db.VarChar(30)
+  member_id             String?    @db.Uuid
+  home_branch_id        String?    @db.Uuid
+  preferred_language    Language   @default(en)
+  status                UserStatus @default(ACTIVE)
+  must_change_password  Boolean    @default(true)
+  failed_login_count    Int        @default(0)
+  locked_until          DateTime?  @db.Timestamptz(6)
+  password_changed_at   DateTime?  @db.Timestamptz(6)
+  last_login_at         DateTime?  @db.Timestamptz(6)
+  created_at            DateTime   @default(now()) @db.Timestamptz(6)
+  updated_at            DateTime   @default(now()) @updatedAt @db.Timestamptz(6)
+  created_by            String?    @db.Uuid
+  updated_by            String?    @db.Uuid
+
+  home_branch Branch?       @relation(fields: [home_branch_id], references: [id], map: "cssl_fk_users_home_branch_id")
+  member      Member?       @relation(fields: [member_id], references: [id], map: "cssl_fk_users_member_id")
+  roles       UserRole[]
+  sessions    UserSession[]
+  rd_agent_accounts RdAccount[] @relation("RdAgent")
+  agent       Agent?        @relation("AgentUser")
+
+  @@unique([username], map: "cssl_uq_users_username")
+  @@index([mobile], map: "cssl_idx_users_mobile")
+  @@map("cssl_users")
+}
+
+model Role {
+  id           String       @id(map: "cssl_pk_roles") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code         String       @db.VarChar(50)
+  name         String       @db.VarChar(100)
+  name_gu      String?      @db.VarChar(100)
+  description  String?      @db.Text
+  is_system    Boolean      @default(false)
+  /// Read-only roles (Auditor) can never perform writes, whatever permissions are granted.
+  is_read_only Boolean      @default(false)
+  status       RecordStatus @default(ACTIVE)
+  created_at   DateTime     @default(now()) @db.Timestamptz(6)
+  updated_at   DateTime     @default(now()) @updatedAt @db.Timestamptz(6)
+
+  permissions RolePermission[]
+  users       UserRole[]
+
+  @@unique([code], map: "cssl_uq_roles_code")
+  @@map("cssl_roles")
+}
+
+model Permission {
+  id        String  @id(map: "cssl_pk_permissions") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// e.g. members.create, members.approve — module + action
+  code      String  @db.VarChar(100)
+  module    String  @db.VarChar(50)
+  action    String  @db.VarChar(50)
+  is_write  Boolean @default(true)
+  /// Whether this permission supports an amount ceiling.
+  amount_scoped Boolean @default(false)
+
+  roles RolePermission[]
+
+  @@unique([code], map: "cssl_uq_permissions_code")
+  @@map("cssl_permissions")
+}
+
+model RolePermission {
+  id             String   @id(map: "cssl_pk_role_permissions") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  role_id        String   @db.Uuid
+  permission_id  String   @db.Uuid
+  /// Max transaction amount for amount-scoped permissions; null = unlimited.
+  max_amount     Decimal? @db.Decimal(18, 2)
+  /// Highest approval level this grant may sign off (1 = first checker).
+  approval_level Int?     @db.SmallInt
+
+  role       Role       @relation(fields: [role_id], references: [id], onDelete: Cascade, map: "cssl_fk_role_permissions_role_id")
+  permission Permission @relation(fields: [permission_id], references: [id], map: "cssl_fk_role_permissions_permission_id")
+
+  @@unique([role_id, permission_id], map: "cssl_uq_role_permissions_role_permission")
+  @@map("cssl_role_permissions")
+}
+
+model UserRole {
+  id         String   @id(map: "cssl_pk_user_roles") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id    String   @db.Uuid
+  role_id    String   @db.Uuid
+  /// null = all branches
+  branch_id  String?  @db.Uuid
+  /// '*' or branch id; makes the unique constraint null-safe.
+  scope_key  String   @db.VarChar(64)
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  created_by String?  @db.Uuid
+
+  user   User    @relation(fields: [user_id], references: [id], onDelete: Cascade, map: "cssl_fk_user_roles_user_id")
+  role   Role    @relation(fields: [role_id], references: [id], map: "cssl_fk_user_roles_role_id")
+  branch Branch? @relation(fields: [branch_id], references: [id], map: "cssl_fk_user_roles_branch_id")
+
+  @@unique([user_id, role_id, scope_key], map: "cssl_uq_user_roles_user_role_scope")
+  @@map("cssl_user_roles")
+}
+
+model UserSession {
+  id           String    @id(map: "cssl_pk_user_sessions") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id      String    @db.Uuid
+  client_app   String    @db.VarChar(30)
+  device_id    String?   @db.VarChar(200)
+  device_name  String?   @db.VarChar(200)
+  ip_address   String?   @db.VarChar(64)
+  user_agent   String?   @db.Text
+  created_at   DateTime  @default(now()) @db.Timestamptz(6)
+  last_seen_at DateTime  @default(now()) @db.Timestamptz(6)
+  expires_at   DateTime  @db.Timestamptz(6)
+  revoked_at   DateTime? @db.Timestamptz(6)
+  revoke_reason String?  @db.VarChar(100)
+
+  user          User           @relation(fields: [user_id], references: [id], map: "cssl_fk_user_sessions_user_id")
+  refresh_tokens RefreshToken[]
+
+  @@index([user_id], map: "cssl_idx_user_sessions_user_id")
+  @@map("cssl_user_sessions")
+}
+
+/// Rotating refresh tokens. Re-use of a consumed token revokes the whole session (reuse detection).
+model RefreshToken {
+  id          String    @id(map: "cssl_pk_refresh_tokens") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  session_id  String    @db.Uuid
+  token_hash  String    @db.VarChar(128)
+  issued_at   DateTime  @default(now()) @db.Timestamptz(6)
+  expires_at  DateTime  @db.Timestamptz(6)
+  consumed_at DateTime? @db.Timestamptz(6)
+
+  session UserSession @relation(fields: [session_id], references: [id], map: "cssl_fk_refresh_tokens_session_id")
+
+  @@unique([token_hash], map: "cssl_uq_refresh_tokens_token_hash")
+  @@map("cssl_refresh_tokens")
+}
+
+model LoginHistory {
+  id          String   @id(map: "cssl_pk_login_history") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id     String?  @db.Uuid
+  username    String   @db.VarChar(80)
+  client_app  String   @db.VarChar(30)
+  success     Boolean
+  failure_code String? @db.VarChar(50)
+  ip_address  String?  @db.VarChar(64)
+  user_agent  String?  @db.Text
+  device_id   String?  @db.VarChar(200)
+  occurred_at DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([user_id, occurred_at], map: "cssl_idx_login_history_user_occurred")
+  @@map("cssl_login_history")
+}
+
+model OtpChallenge {
+  id           String    @id(map: "cssl_pk_otp_challenges") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  mobile       String    @db.VarChar(15)
+  purpose      String    @db.VarChar(30)
+  code_hash    String    @db.VarChar(128)
+  attempts     Int       @default(0)
+  expires_at   DateTime  @db.Timestamptz(6)
+  consumed_at  DateTime? @db.Timestamptz(6)
+  created_at   DateTime  @default(now()) @db.Timestamptz(6)
+  ip_address   String?   @db.VarChar(64)
+
+  @@index([mobile, created_at], map: "cssl_idx_otp_challenges_mobile_created")
+  @@map("cssl_otp_challenges")
+}
+
+/// Metadata for objects in the S3-compatible file store. Never Supabase Storage.
+model StoredFile {
+  id             String   @id(map: "cssl_pk_stored_files") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  storage_key    String   @db.VarChar(400)
+  purpose        String   @db.VarChar(50)
+  original_name  String   @db.VarChar(255)
+  content_type   String   @db.VarChar(100)
+  size_bytes     Int
+  sha256         String   @db.Char(64)
+  is_sensitive   Boolean  @default(true)
+  uploaded_at    DateTime @default(now()) @db.Timestamptz(6)
+  uploaded_by    String?  @db.Uuid
+
+  @@unique([storage_key], map: "cssl_uq_stored_files_storage_key")
+  @@map("cssl_stored_files")
+}
+
+model IdempotencyKey {
+  id              String    @id(map: "cssl_pk_idempotency_keys") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id         String    @db.Uuid
+  key             String    @db.VarChar(100)
+  method          String    @db.VarChar(10)
+  path            String    @db.VarChar(300)
+  request_hash    String    @db.Char(64)
+  response_status Int?
+  response_body   Json?
+  created_at      DateTime  @default(now()) @db.Timestamptz(6)
+  completed_at    DateTime? @db.Timestamptz(6)
+
+  @@unique([user_id, key], map: "cssl_uq_idempotency_keys_user_key")
+  @@map("cssl_idempotency_keys")
+}
+
+/// Append-only audit trail (update/delete blocked by trigger).
+model AuditLog {
+  id          String   @id(map: "cssl_pk_audit_logs") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  occurred_at DateTime @default(now()) @db.Timestamptz(6)
+  user_id     String?  @db.Uuid
+  user_type   UserType?
+  branch_id   String?  @db.Uuid
+  action      String   @db.VarChar(100)
+  entity_type String?  @db.VarChar(60)
+  entity_id   String?  @db.VarChar(64)
+  before_data Json?
+  after_data  Json?
+  success     Boolean  @default(true)
+  error_code  String?  @db.VarChar(80)
+  ip_address  String?  @db.VarChar(64)
+  user_agent  String?  @db.Text
+  device_id   String?  @db.VarChar(200)
+  trace_id    String?  @db.VarChar(64)
+
+  @@index([entity_type, entity_id], map: "cssl_idx_audit_logs_entity")
+  @@index([user_id, occurred_at], map: "cssl_idx_audit_logs_user_occurred")
+  @@index([occurred_at], map: "cssl_idx_audit_logs_occurred")
+  @@map("cssl_audit_logs")
+}
+
+// ───────────────────────────── Approvals (maker-checker) ─────────────────────────────
+
+model ApprovalRequest {
+  id             String                @id(map: "cssl_pk_approvals") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  action_code    String                @db.VarChar(80)
+  entity_type    String                @db.VarChar(60)
+  entity_id      String?               @db.VarChar(64)
+  branch_id      String?               @db.Uuid
+  amount         Decimal?              @db.Decimal(18, 2)
+  payload        Json
+  summary        Json                  @default("{}")
+  status         ApprovalRequestStatus @default(PENDING)
+  required_levels Int                  @default(1) @db.SmallInt
+  approved_levels Int                  @default(0) @db.SmallInt
+  maker_id       String                @db.Uuid
+  maker_remarks  String?               @db.Text
+  failure_code   String?               @db.VarChar(80)
+  created_at     DateTime              @default(now()) @db.Timestamptz(6)
+  decided_at     DateTime?             @db.Timestamptz(6)
+
+  actions ApprovalAction[]
+
+  @@index([status, branch_id], map: "cssl_idx_approvals_status_branch")
+  @@index([entity_type, entity_id], map: "cssl_idx_approvals_entity")
+  @@map("cssl_approvals")
+}
+
+model ApprovalAction {
+  id          String           @id(map: "cssl_pk_approval_actions") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  approval_id String           @db.Uuid
+  level       Int              @db.SmallInt
+  checker_id  String           @db.Uuid
+  decision    ApprovalDecision
+  remarks     String?          @db.Text
+  decided_at  DateTime         @default(now()) @db.Timestamptz(6)
+
+  approval ApprovalRequest @relation(fields: [approval_id], references: [id], map: "cssl_fk_approval_actions_approval_id")
+
+  @@unique([approval_id, level], map: "cssl_uq_approval_actions_approval_level")
+  @@unique([approval_id, checker_id], map: "cssl_uq_approval_actions_approval_checker")
+  @@map("cssl_approval_actions")
+}
+
+// ───────────────────────────── Accounting kernel ─────────────────────────────
+
+model AccountGroup {
+  id         String        @id(map: "cssl_pk_account_groups") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code       String        @db.VarChar(30)
+  name       String        @db.VarChar(150)
+  name_gu    String?       @db.VarChar(150)
+  nature     AccountNature
+  parent_id  String?       @db.Uuid
+  sort_order Int           @default(0)
+  is_system  Boolean       @default(false)
+  /// Cash-flow statement section for cash movements against accounts in this group (configurable).
+  cash_flow_category CashFlowCategory @default(OPERATING)
+
+  parent   AccountGroup?   @relation("GroupTree", fields: [parent_id], references: [id], map: "cssl_fk_account_groups_parent_id")
+  children AccountGroup[]  @relation("GroupTree")
+  accounts LedgerAccount[]
+
+  @@unique([code], map: "cssl_uq_account_groups_code")
+  @@map("cssl_account_groups")
+}
+
+model LedgerAccount {
+  id                   String        @id(map: "cssl_pk_chart_of_accounts") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code                 String        @db.VarChar(30)
+  name                 String        @db.VarChar(150)
+  name_gu              String?       @db.VarChar(150)
+  group_id             String        @db.Uuid
+  nature               AccountNature
+  is_postable          Boolean       @default(true)
+  is_system            Boolean       @default(false)
+  is_cash              Boolean       @default(false)
+  is_bank              Boolean       @default(false)
+  allow_manual_posting Boolean       @default(true)
+  status               RecordStatus  @default(ACTIVE)
+  description          String?       @db.Text
+  created_at           DateTime      @default(now()) @db.Timestamptz(6)
+  created_by           String?       @db.Uuid
+
+  group AccountGroup @relation(fields: [group_id], references: [id], map: "cssl_fk_chart_of_accounts_group_id")
+
+  @@unique([code], map: "cssl_uq_chart_of_accounts_code")
+  @@map("cssl_chart_of_accounts")
+}
+
+model BankAccount {
+  id             String       @id(map: "cssl_pk_bank_accounts") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  branch_id      String       @db.Uuid
+  gl_account_id  String       @db.Uuid
+  bank_name      String       @db.VarChar(150)
+  bank_branch    String?      @db.VarChar(150)
+  account_no     String       @db.VarChar(40)
+  ifsc           String?      @db.VarChar(11)
+  account_type   String       @default("CURRENT") @db.VarChar(30)
+  status         RecordStatus @default(ACTIVE)
+  created_at     DateTime     @default(now()) @db.Timestamptz(6)
+  created_by     String?      @db.Uuid
+
+  @@unique([gl_account_id], map: "cssl_uq_bank_accounts_gl_account_id")
+  @@map("cssl_bank_accounts")
+}
+
+/// Maps (event, scheme, component) → ledger account. `scheme_key` is '*' or a scheme id.
+model AccountingMapping {
+  id             String       @id(map: "cssl_pk_accounting_mappings") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  event_code     String       @db.VarChar(60)
+  scheme_key     String       @default("*") @db.VarChar(64)
+  component      String       @db.VarChar(60)
+  account_id     String       @db.Uuid
+  effective_from DateTime     @db.Date
+  status         RecordStatus @default(ACTIVE)
+  created_at     DateTime     @default(now()) @db.Timestamptz(6)
+  created_by     String?      @db.Uuid
+
+  @@unique([event_code, scheme_key, component, effective_from], map: "cssl_uq_accounting_mappings_event_scheme_comp_from")
+  @@map("cssl_accounting_mappings")
+}
+
+/// Posted vouchers. Inserted only via cssl_sp_post_voucher / cssl_sp_reverse_voucher. Immutable.
+model Voucher {
+  id                 String      @id(map: "cssl_pk_accounting_vouchers") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  voucher_no         String      @db.VarChar(60)
+  voucher_type       VoucherType
+  branch_id          String      @db.Uuid
+  financial_year_id  String      @db.Uuid
+  period_id          String      @db.Uuid
+  value_date         DateTime    @db.Date
+  posted_at          DateTime    @default(now()) @db.Timestamptz(6)
+  narration          String      @db.Text
+  event_code         String      @db.VarChar(60)
+  source_type        String      @db.VarChar(60)
+  source_id          String      @db.VarChar(64)
+  source_purpose     String      @db.VarChar(80)
+  total_amount       Decimal     @db.Decimal(18, 2)
+  reverses_voucher_id String?    @db.Uuid
+  created_by         String      @db.Uuid
+  approved_by        String?     @db.Uuid
+  approval_id        String?     @db.Uuid
+  txid               BigInt      @default(dbgenerated("txid_current()"))
+
+  lines LedgerVoucherLine[]
+
+  @@unique([voucher_no], map: "cssl_uq_accounting_vouchers_voucher_no")
+  @@unique([source_type, source_id, source_purpose], map: "cssl_uq_accounting_vouchers_source")
+  @@unique([reverses_voucher_id], map: "cssl_uq_accounting_vouchers_reverses")
+  @@index([branch_id, value_date], map: "cssl_idx_accounting_vouchers_branch_date")
+  @@index([value_date], map: "cssl_idx_accounting_vouchers_value_date")
+  @@map("cssl_accounting_vouchers")
+}
+
+model LedgerVoucherLine {
+  id              String   @id(map: "cssl_pk_accounting_voucher_lines") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  voucher_id      String   @db.Uuid
+  line_no         Int      @db.SmallInt
+  account_id      String   @db.Uuid
+  branch_id       String   @db.Uuid
+  dr_cr           DrCr
+  amount          Decimal  @db.Decimal(18, 2)
+  member_id       String?  @db.Uuid
+  sub_ledger_type String?  @db.VarChar(40)
+  sub_ledger_id   String?  @db.Uuid
+  narration       String?  @db.Text
+
+  voucher Voucher @relation(fields: [voucher_id], references: [id], map: "cssl_fk_accounting_voucher_lines_voucher_id")
+
+  @@unique([voucher_id, line_no], map: "cssl_uq_accounting_voucher_lines_voucher_line")
+  @@map("cssl_accounting_voucher_lines")
+}
+
+model LedgerEntry {
+  id                String   @id(map: "cssl_pk_ledger_entries") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  voucher_id        String   @db.Uuid
+  voucher_line_id   String   @db.Uuid
+  account_id        String   @db.Uuid
+  branch_id         String   @db.Uuid
+  financial_year_id String   @db.Uuid
+  value_date        DateTime @db.Date
+  debit             Decimal  @default(0) @db.Decimal(18, 2)
+  credit            Decimal  @default(0) @db.Decimal(18, 2)
+  member_id         String?  @db.Uuid
+  sub_ledger_type   String?  @db.VarChar(40)
+  sub_ledger_id     String?  @db.Uuid
+  posted_at         DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([voucher_line_id], map: "cssl_uq_ledger_entries_voucher_line_id")
+  @@index([account_id, value_date], map: "cssl_idx_ledger_entries_account_value_date")
+  @@index([member_id, value_date], map: "cssl_idx_ledger_entries_member_value_date")
+  @@index([sub_ledger_type, sub_ledger_id], map: "cssl_idx_ledger_entries_sub_ledger")
+  @@index([branch_id, value_date], map: "cssl_idx_ledger_entries_branch_value_date")
+  @@map("cssl_ledger_entries")
+}
+
+// ───────────────────────────── Books and closing (Phase 11) ─────────────────────────────
+
+enum CashFlowCategory {
+  OPERATING
+  INVESTING
+  FINANCING
+
+  @@map("cssl_enum_cash_flow_category")
+}
+
+enum DayCloseStatus {
+  CLOSED
+  REOPENED
+
+  @@map("cssl_enum_day_close_status")
+}
+
+enum BankStatementLineStatus {
+  UNMATCHED
+  MATCHED
+  IGNORED
+
+  @@map("cssl_enum_bank_statement_line_status")
+}
+
+enum FyClosingStatus {
+  IN_PROGRESS
+  COMPLETED
+
+  @@map("cssl_enum_fy_closing_status")
+}
+
+/// A voucher entered by hand (journal, receipt, payment, contra, opening). Posted through maker-checker
+/// (MANUAL_VOUCHER); the posted voucher has source MANUAL / this id.
+model ManualVoucher {
+  id                 String        @id(map: "cssl_pk_manual_vouchers") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  request_no         String        @db.VarChar(60)
+  voucher_type       VoucherType
+  branch_id          String        @db.Uuid
+  value_date         DateTime      @db.Date
+  narration          String        @db.Text
+  /// [{ accountId, drCr, amount, memberId?, narration? }] as validated on submission.
+  lines              Json
+  total_amount       Decimal       @db.Decimal(18, 2)
+  approval_status    ApprovalState @default(SUBMITTED)
+  transaction_status TxnStatus     @default(PENDING)
+  approval_id        String?       @db.Uuid
+  voucher_id         String?       @db.Uuid
+  created_by         String        @db.Uuid
+  created_at         DateTime      @default(now()) @db.Timestamptz(6)
+  decided_at         DateTime?     @db.Timestamptz(6)
+
+  @@unique([request_no], map: "cssl_uq_manual_vouchers_request_no")
+  @@unique([voucher_id], map: "cssl_uq_manual_vouchers_voucher_id")
+  @@index([branch_id, value_date], map: "cssl_idx_manual_vouchers_branch_date")
+  @@map("cssl_manual_vouchers")
+}
+
+/// Branch day-close: once a business date is closed for a branch, no voucher can be posted for it
+/// (DB trigger) until it is reopened with a reason.
+model BranchDayClose {
+  id              String         @id(map: "cssl_pk_branch_day_closes") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  branch_id       String         @db.Uuid
+  business_date   DateTime       @db.Date
+  status          DayCloseStatus @default(CLOSED)
+  opening_cash    Decimal        @db.Decimal(18, 2)
+  cash_receipts   Decimal        @db.Decimal(18, 2)
+  cash_payments   Decimal        @db.Decimal(18, 2)
+  book_cash       Decimal        @db.Decimal(18, 2)
+  physical_cash   Decimal        @db.Decimal(18, 2)
+  voucher_count   Int
+  remarks         String?        @db.Text
+  closed_by       String         @db.Uuid
+  closed_at       DateTime       @default(now()) @db.Timestamptz(6)
+  reopened_by     String?        @db.Uuid
+  reopened_at     DateTime?      @db.Timestamptz(6)
+  reopen_reason   String?        @db.Text
+
+  @@unique([branch_id, business_date], map: "cssl_uq_branch_day_closes_branch_date")
+  @@map("cssl_branch_day_closes")
+}
+
+model BankStatementImport {
+  id              String   @id(map: "cssl_pk_bank_statement_imports") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  bank_account_id String   @db.Uuid
+  file_name       String   @db.VarChar(200)
+  line_count      Int
+  skipped_count   Int      @default(0)
+  from_date       DateTime @db.Date
+  to_date         DateTime @db.Date
+  created_by      String   @db.Uuid
+  created_at      DateTime @default(now()) @db.Timestamptz(6)
+
+  lines BankStatementLine[]
+
+  @@index([bank_account_id], map: "cssl_idx_bank_statement_imports_bank_account")
+  @@map("cssl_bank_statement_imports")
+}
+
+/// A line of an imported bank statement. Matching links it one-to-one to a ledger entry on the bank's GL account.
+model BankStatementLine {
+  id              String                  @id(map: "cssl_pk_bank_statement_lines") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  import_id       String                  @db.Uuid
+  bank_account_id String                  @db.Uuid
+  line_no         Int
+  txn_date        DateTime                @db.Date
+  description     String                  @db.VarChar(300)
+  reference       String?                 @db.VarChar(100)
+  /// Withdrawal (money out of the bank account).
+  debit           Decimal                 @default(0) @db.Decimal(18, 2)
+  /// Deposit (money into the bank account).
+  credit          Decimal                 @default(0) @db.Decimal(18, 2)
+  balance         Decimal?                @db.Decimal(18, 2)
+  row_hash        String                  @db.VarChar(64)
+  status          BankStatementLineStatus @default(UNMATCHED)
+  ledger_entry_id String?                 @db.Uuid
+  matched_by      String?                 @db.Uuid
+  matched_at      DateTime?               @db.Timestamptz(6)
+  created_at      DateTime                @default(now()) @db.Timestamptz(6)
+
+  statement_import BankStatementImport @relation(fields: [import_id], references: [id], map: "cssl_fk_bank_statement_lines_import_id")
+
+  @@unique([bank_account_id, row_hash], map: "cssl_uq_bank_statement_lines_bank_hash")
+  @@unique([ledger_entry_id], map: "cssl_uq_bank_statement_lines_ledger_entry_id")
+  @@index([bank_account_id, txn_date], map: "cssl_idx_bank_statement_lines_bank_date")
+  @@map("cssl_bank_statement_lines")
+}
+
+/// Year-end closing record. While IN_PROGRESS in the closing transaction it is the recorded override that lets
+/// the closing vouchers post into the year's closed periods (cssl_fn_open_period).
+model FinancialYearClosing {
+  id                String          @id(map: "cssl_pk_fy_closings") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  financial_year_id String          @db.Uuid
+  next_year_id      String          @db.Uuid
+  status            FyClosingStatus @default(IN_PROGRESS)
+  surplus_account_id String         @db.Uuid
+  net_surplus       Decimal         @default(0) @db.Decimal(18, 2)
+  voucher_count     Int             @default(0)
+  approval_id       String?         @db.Uuid
+  closed_by         String          @db.Uuid
+  txid              BigInt          @default(dbgenerated("txid_current()"))
+  created_at        DateTime        @default(now()) @db.Timestamptz(6)
+  completed_at      DateTime?       @db.Timestamptz(6)
+
+  @@unique([financial_year_id], map: "cssl_uq_fy_closings_financial_year_id")
+  @@map("cssl_fy_closings")
+}
+
+/// Balances carried forward into a financial year (debit positive), per account and branch. Written once by the
+/// year-end closing and immutable; reports check them against the ledger.
+model FinancialYearOpeningBalance {
+  id                String   @id(map: "cssl_pk_fy_opening_balances") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  financial_year_id String   @db.Uuid
+  from_year_id      String   @db.Uuid
+  account_id        String   @db.Uuid
+  branch_id         String   @db.Uuid
+  balance           Decimal  @db.Decimal(18, 2)
+  created_at        DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([financial_year_id, account_id, branch_id], map: "cssl_uq_fy_opening_balances_fy_account_branch")
+  @@map("cssl_fy_opening_balances")
+}
+
+// ───────────────────────────── Members ─────────────────────────────
+
+model Member {
+  id                     String        @id(map: "cssl_pk_members") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  branch_id              String        @db.Uuid
+  application_no         String        @db.VarChar(40)
+  member_no              String?       @db.VarChar(40)
+  member_type            MemberType    @default(REGULAR)
+  title                  String?       @db.VarChar(10)
+  first_name             String        @db.VarChar(80)
+  middle_name            String?       @db.VarChar(80)
+  last_name              String        @db.VarChar(80)
+  full_name              String        @db.VarChar(250)
+  full_name_gu           String?       @db.VarChar(250)
+  /// Lower-cased, whitespace-collapsed name used for duplicate checks.
+  name_search            String        @db.VarChar(250)
+  relative_name          String?       @db.VarChar(150)
+  relative_relation      String?       @db.VarChar(30)
+  gender                 Gender
+  birth_date             DateTime      @db.Date
+  marital_status         String?       @db.VarChar(20)
+  occupation             String?       @db.VarChar(100)
+  monthly_income         Decimal?      @db.Decimal(18, 2)
+  mobile                 String        @db.VarChar(15)
+  alternate_mobile       String?       @db.VarChar(15)
+  email                  String?       @db.VarChar(150)
+  pan                    String?       @db.VarChar(10)
+  aadhaar_last4          String?       @db.Char(4)
+  /// AES-256-GCM ciphertext of the full Aadhaar number; only stored when bylaws require it.
+  aadhaar_encrypted      String?       @db.Text
+  aadhaar_consent_at     DateTime?     @db.Timestamptz(6)
+  aadhaar_consent_version String?      @db.VarChar(20)
+  photo_file_id          String?       @db.Uuid
+  signature_file_id      String?       @db.Uuid
+  preferred_language     Language      @default(en)
+  status                 MemberStatus  @default(PENDING_APPROVAL)
+  approval_state         ApprovalState @default(SUBMITTED)
+  application_date       DateTime      @db.Date
+  admission_date         DateTime?     @db.Date
+  exit_date              DateTime?     @db.Date
+  exit_reason            String?       @db.Text
+  status_reason          String?       @db.Text
+  remarks                String?       @db.Text
+  created_at             DateTime      @default(now()) @db.Timestamptz(6)
+  updated_at             DateTime      @default(now()) @updatedAt @db.Timestamptz(6)
+  created_by             String?       @db.Uuid
+  updated_by             String?       @db.Uuid
+
+  branch        Branch                @relation(fields: [branch_id], references: [id], map: "cssl_fk_members_branch_id")
+  addresses     MemberAddress[]
+  documents     MemberDocument[]
+  nominees      Nominee[]
+  share_txns    ShareCapitalTxn[]
+  fees          MemberFee[]
+  status_history MemberStatusHistory[]
+  users         User[]
+  savings_accounts SavingsAccount[]
+  rd_accounts   RdAccount[]
+  fd_accounts   FdAccount[]
+  tds_declarations TdsDeclaration[]
+  loan_accounts LoanAccount[]
+  loan_guarantees LoanGuarantor[]
+  agent_allocations AgentAllocation[]
+  agent_collections AgentCollection[]
+  service_requests  ServiceRequest[]
+
+  @@unique([application_no], map: "cssl_uq_members_application_no")
+  @@unique([member_no], map: "cssl_uq_members_member_no")
+  @@index([branch_id, status], map: "cssl_idx_members_branch_status")
+  @@index([mobile], map: "cssl_idx_members_mobile")
+  @@index([pan], map: "cssl_idx_members_pan")
+  @@index([name_search, birth_date], map: "cssl_idx_members_name_birth")
+  @@index([aadhaar_last4, birth_date], map: "cssl_idx_members_aadhaar_birth")
+  @@map("cssl_members")
+}
+
+model MemberAddress {
+  id           String      @id(map: "cssl_pk_member_addresses") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  member_id    String      @db.Uuid
+  address_type AddressType
+  line1        String      @db.VarChar(200)
+  line2        String?     @db.VarChar(200)
+  village_city String      @db.VarChar(100)
+  taluka       String?     @db.VarChar(100)
+  district     String      @db.VarChar(100)
+  state        String      @db.VarChar(100)
+  pincode      String      @db.Char(6)
+
+  member Member @relation(fields: [member_id], references: [id], onDelete: Cascade, map: "cssl_fk_member_addresses_member_id")
+
+  @@unique([member_id, address_type], map: "cssl_uq_member_addresses_member_type")
+  @@map("cssl_member_addresses")
+}
+
+model MemberDocument {
+  id                  String             @id(map: "cssl_pk_member_documents") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  member_id           String             @db.Uuid
+  document_type       DocumentType
+  document_no_masked  String?            @db.VarChar(40)
+  document_no_encrypted String?          @db.Text
+  issue_date          DateTime?          @db.Date
+  expiry_date         DateTime?          @db.Date
+  file_id             String             @db.Uuid
+  verification_status VerificationStatus @default(PENDING)
+  verified_by         String?            @db.Uuid
+  verified_at         DateTime?          @db.Timestamptz(6)
+  remarks             String?            @db.Text
+  uploaded_at         DateTime           @default(now()) @db.Timestamptz(6)
+  uploaded_by         String?            @db.Uuid
+  deleted_at          DateTime?          @db.Timestamptz(6)
+  deleted_by          String?            @db.Uuid
+
+  member Member @relation(fields: [member_id], references: [id], map: "cssl_fk_member_documents_member_id")
+
+  @@index([member_id], map: "cssl_idx_member_documents_member_id")
+  @@index([expiry_date], map: "cssl_idx_member_documents_expiry_date")
+  @@map("cssl_member_documents")
+}
+
+model Nominee {
+  id               String    @id(map: "cssl_pk_nominees") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  member_id        String    @db.Uuid
+  name             String    @db.VarChar(150)
+  name_gu          String?   @db.VarChar(150)
+  relationship     String    @db.VarChar(40)
+  birth_date       DateTime? @db.Date
+  share_percent    Decimal   @db.Decimal(5, 2)
+  mobile           String?   @db.VarChar(15)
+  address          String?   @db.Text
+  guardian_name    String?   @db.VarChar(150)
+  guardian_relation String?  @db.VarChar(40)
+  created_at       DateTime  @default(now()) @db.Timestamptz(6)
+  created_by       String?   @db.Uuid
+  deleted_at       DateTime? @db.Timestamptz(6)
+  deleted_by       String?   @db.Uuid
+
+  member Member @relation(fields: [member_id], references: [id], map: "cssl_fk_nominees_member_id")
+
+  @@index([member_id], map: "cssl_idx_nominees_member_id")
+  @@map("cssl_nominees")
+}
+
+/// Share capital register (spec table: share_capital).
+model ShareCapitalTxn {
+  id             String       @id(map: "cssl_pk_share_capital") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  member_id      String       @db.Uuid
+  branch_id      String       @db.Uuid
+  txn_type       ShareTxnType
+  share_count    Int
+  face_value     Decimal      @db.Decimal(18, 2)
+  amount         Decimal      @db.Decimal(18, 2)
+  value_date     DateTime     @db.Date
+  payment_mode   PaymentMode
+  payment_ref    String?      @db.VarChar(100)
+  bank_account_id String?     @db.Uuid
+  certificate_no String?      @db.VarChar(40)
+  txn_status     TxnStatus    @default(PENDING)
+  voucher_id     String?      @db.Uuid
+  approval_id    String?      @db.Uuid
+  created_at     DateTime     @default(now()) @db.Timestamptz(6)
+  created_by     String       @db.Uuid
+
+  member Member @relation(fields: [member_id], references: [id], map: "cssl_fk_share_capital_member_id")
+
+  @@index([member_id], map: "cssl_idx_share_capital_member_id")
+  @@map("cssl_share_capital")
+}
+
+model MemberFee {
+  id          String        @id(map: "cssl_pk_member_fees") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  member_id   String        @db.Uuid
+  branch_id   String        @db.Uuid
+  fee_type    MemberFeeType
+  amount      Decimal       @db.Decimal(18, 2)
+  value_date  DateTime      @db.Date
+  payment_mode PaymentMode
+  txn_status  TxnStatus     @default(PENDING)
+  voucher_id  String?       @db.Uuid
+  created_at  DateTime      @default(now()) @db.Timestamptz(6)
+  created_by  String        @db.Uuid
+
+  member Member @relation(fields: [member_id], references: [id], map: "cssl_fk_member_fees_member_id")
+
+  @@index([member_id], map: "cssl_idx_member_fees_member_id")
+  @@map("cssl_member_fees")
+}
+
+model MemberStatusHistory {
+  id             String       @id(map: "cssl_pk_member_status_history") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  member_id      String       @db.Uuid
+  from_status    MemberStatus?
+  to_status      MemberStatus
+  from_branch_id String?      @db.Uuid
+  to_branch_id   String?      @db.Uuid
+  reason         String?      @db.Text
+  effective_date DateTime     @db.Date
+  approval_id    String?      @db.Uuid
+  changed_at     DateTime     @default(now()) @db.Timestamptz(6)
+  changed_by     String       @db.Uuid
+
+  member Member @relation(fields: [member_id], references: [id], map: "cssl_fk_member_status_history_member_id")
+
+  @@index([member_id], map: "cssl_idx_member_status_history_member_id")
+  @@map("cssl_member_status_history")
+}
+
+// ───────────────────────────── Savings (rules Phase 7) ─────────────────────────────
+
+/// Savings scheme master. `terms` is validated by savingsTermsSchema (@cssl/shared-validation).
+model SavingsScheme {
+  id          String       @id(map: "cssl_pk_savings_schemes") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code        String       @db.VarChar(20)
+  name        String       @db.VarChar(150)
+  name_gu     String?      @db.VarChar(150)
+  description String?      @db.Text
+  status      RecordStatus @default(ACTIVE)
+  terms       Json
+  created_at  DateTime     @default(now()) @db.Timestamptz(6)
+  updated_at  DateTime     @default(now()) @updatedAt @db.Timestamptz(6)
+  created_by  String?      @db.Uuid
+  updated_by  String?      @db.Uuid
+
+  accounts SavingsAccount[]
+
+  @@unique([code], map: "cssl_uq_savings_schemes_code")
+  @@map("cssl_savings_schemes")
+}
+
+/// Savings account. `terms` is a snapshot of the scheme terms at opening (rules §7).
+/// `balance` is a summary updated in the same transaction as every posting and reconciled against the
+/// ledger by cssl_vw_savings_balance_mismatches (rules §5.9).
+model SavingsAccount {
+  id                  String               @id(map: "cssl_pk_savings_accounts") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_no          String?              @db.VarChar(40)
+  member_id           String               @db.Uuid
+  branch_id           String               @db.Uuid
+  scheme_id           String               @db.Uuid
+  terms               Json
+  status              SavingsAccountStatus @default(PENDING_APPROVAL)
+  approval_state      ApprovalState        @default(SUBMITTED)
+  freeze_type         SavingsFreezeType?
+  status_reason       String?              @db.Text
+  opened_date         DateTime             @db.Date
+  closed_date         DateTime?            @db.Date
+  balance             Decimal              @default(0) @db.Decimal(18, 2)
+  /// Interest has been credited for every day up to and including this date.
+  interest_credited_to_date DateTime?      @db.Date
+  last_txn_date       DateTime?            @db.Date
+  remarks             String?              @db.Text
+  created_at          DateTime             @default(now()) @db.Timestamptz(6)
+  updated_at          DateTime             @default(now()) @updatedAt @db.Timestamptz(6)
+  created_by          String?              @db.Uuid
+  updated_by          String?              @db.Uuid
+
+  member       Member               @relation(fields: [member_id], references: [id], map: "cssl_fk_savings_accounts_member_id")
+  scheme       SavingsScheme        @relation(fields: [scheme_id], references: [id], map: "cssl_fk_savings_accounts_scheme_id")
+  transactions SavingsTransaction[]
+
+  @@unique([account_no], map: "cssl_uq_savings_accounts_account_no")
+  @@index([member_id], map: "cssl_idx_savings_accounts_member_id")
+  @@index([branch_id, status], map: "cssl_idx_savings_accounts_branch_status")
+  @@index([scheme_id], map: "cssl_idx_savings_accounts_scheme_id")
+  @@map("cssl_savings_accounts")
+}
+
+/// Posted savings transactions. Inserted together with their voucher; append-only (trigger).
+model SavingsTransaction {
+  id                  String         @id(map: "cssl_pk_savings_transactions") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id          String         @db.Uuid
+  branch_id           String         @db.Uuid
+  txn_type            SavingsTxnType
+  amount              Decimal        @db.Decimal(18, 2)
+  balance_after       Decimal        @db.Decimal(18, 2)
+  value_date          DateTime       @db.Date
+  payment_mode        PaymentMode?
+  payment_ref         String?        @db.VarChar(100)
+  bank_account_id     String?        @db.Uuid
+  interest_from_date  DateTime?      @db.Date
+  /// Set on INTEREST rows only; unique per account so interest is credited once per period.
+  interest_to_date    DateTime?      @db.Date
+  interest_run_id     String?        @db.Uuid
+  remarks             String?        @db.Text
+  txn_status          TxnStatus      @default(POSTED)
+  voucher_id          String         @db.Uuid
+  approval_id         String?        @db.Uuid
+  posted_at           DateTime       @default(now()) @db.Timestamptz(6)
+  created_by          String         @db.Uuid
+
+  account SavingsAccount @relation(fields: [account_id], references: [id], map: "cssl_fk_savings_transactions_account_id")
+
+  @@unique([account_id, interest_to_date], map: "cssl_uq_savings_transactions_account_interest_to")
+  @@index([account_id, value_date], map: "cssl_idx_savings_transactions_account_value_date")
+  @@index([voucher_id], map: "cssl_idx_savings_transactions_voucher_id")
+  @@map("cssl_savings_transactions")
+}
+
+/// One interest-posting job (BullMQ). Re-running a period is safe: accounts already credited are skipped.
+model SavingsInterestRun {
+  id                 String       @id(map: "cssl_pk_savings_interest_runs") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  period_end_date    DateTime     @db.Date
+  scheme_id          String?      @db.Uuid
+  branch_id          String?      @db.Uuid
+  status             JobRunStatus @default(QUEUED)
+  accounts_checked   Int          @default(0)
+  accounts_credited  Int          @default(0)
+  accounts_skipped   Int          @default(0)
+  accounts_failed    Int          @default(0)
+  total_interest     Decimal      @default(0) @db.Decimal(18, 2)
+  errors             Json         @default("[]")
+  requested_by       String       @db.Uuid
+  requested_at       DateTime     @default(now()) @db.Timestamptz(6)
+  started_at         DateTime?    @db.Timestamptz(6)
+  finished_at        DateTime?    @db.Timestamptz(6)
+
+  @@index([period_end_date], map: "cssl_idx_savings_interest_runs_period_end")
+  @@map("cssl_savings_interest_runs")
+}
+
+// ───────────────────────────── Recurring deposits (rules Phase 5) ─────────────────────────────
+
+/// RD scheme master. Daily, weekly and monthly schemes are separate masters. `terms` is validated by rdTermsSchema.
+model RdScheme {
+  id          String       @id(map: "cssl_pk_rd_schemes") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code        String       @db.VarChar(20)
+  name        String       @db.VarChar(150)
+  name_gu     String?      @db.VarChar(150)
+  description String?      @db.Text
+  frequency   RdFrequency
+  status      RecordStatus @default(ACTIVE)
+  terms       Json
+  created_at  DateTime     @default(now()) @db.Timestamptz(6)
+  updated_at  DateTime     @default(now()) @updatedAt @db.Timestamptz(6)
+  created_by  String?      @db.Uuid
+  updated_by  String?      @db.Uuid
+
+  accounts RdAccount[]
+
+  @@unique([code], map: "cssl_uq_rd_schemes_code")
+  @@map("cssl_rd_schemes")
+}
+
+/// Recurring deposit account. `terms` is the scheme snapshot at opening. `balance` (deposits + interest credited) is
+/// updated with every posting and reconciled against the ledger by cssl_vw_rd_balance_mismatches. Installment progress,
+/// missed count and the default flag are derived from the engine and refreshed on every collection and by the status job.
+model RdAccount {
+  id                   String          @id(map: "cssl_pk_rd_accounts") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_no           String?         @db.VarChar(40)
+  member_id            String          @db.Uuid
+  branch_id            String          @db.Uuid
+  scheme_id            String          @db.Uuid
+  terms                Json
+  frequency            RdFrequency
+  installment_amount   Decimal         @db.Decimal(18, 2)
+  installment_count    Int
+  opened_date          DateTime        @db.Date
+  first_due_date       DateTime?       @db.Date
+  maturity_date        DateTime?       @db.Date
+  /// Projected maturity amount if every installment is paid on its due date.
+  projected_maturity   Decimal?        @db.Decimal(18, 2)
+  status               RdAccountStatus @default(PENDING_APPROVAL)
+  approval_state       ApprovalState   @default(SUBMITTED)
+  agent_user_id        String?         @db.Uuid
+  balance              Decimal         @default(0) @db.Decimal(18, 2)
+  total_deposited      Decimal         @default(0) @db.Decimal(18, 2)
+  late_fee_collected   Decimal         @default(0) @db.Decimal(18, 2)
+  paid_installments    Int             @default(0)
+  overdue_installments Int             @default(0)
+  missed_count         Int             @default(0)
+  is_default           Boolean         @default(false)
+  status_as_of_date    DateTime?       @db.Date
+  last_txn_date        DateTime?       @db.Date
+  closure_type         RdClosureType?
+  closed_date          DateTime?       @db.Date
+  status_reason        String?         @db.Text
+  renewed_from_id      String?         @db.Uuid
+  remarks              String?         @db.Text
+  created_at           DateTime        @default(now()) @db.Timestamptz(6)
+  updated_at           DateTime        @default(now()) @updatedAt @db.Timestamptz(6)
+  created_by           String?         @db.Uuid
+  updated_by           String?         @db.Uuid
+
+  member       Member          @relation(fields: [member_id], references: [id], map: "cssl_fk_rd_accounts_member_id")
+  scheme       RdScheme        @relation(fields: [scheme_id], references: [id], map: "cssl_fk_rd_accounts_scheme_id")
+  agent        User?           @relation("RdAgent", fields: [agent_user_id], references: [id], map: "cssl_fk_rd_accounts_agent_user_id")
+  renewed_from RdAccount?      @relation("RdRenewal", fields: [renewed_from_id], references: [id], map: "cssl_fk_rd_accounts_renewed_from_id")
+  renewal      RdAccount?      @relation("RdRenewal")
+  installments RdInstallment[]
+  transactions RdTransaction[]
+
+  @@unique([account_no], map: "cssl_uq_rd_accounts_account_no")
+  @@unique([renewed_from_id], map: "cssl_uq_rd_accounts_renewed_from_id")
+  @@index([member_id], map: "cssl_idx_rd_accounts_member_id")
+  @@index([branch_id, status], map: "cssl_idx_rd_accounts_branch_status")
+  @@index([scheme_id], map: "cssl_idx_rd_accounts_scheme_id")
+  @@index([agent_user_id], map: "cssl_idx_rd_accounts_agent_user_id")
+  @@map("cssl_rd_accounts")
+}
+
+/// Installment schedule generated by the financial engine when the account is opened. Due dates and amounts never
+/// change; paid amounts and status are recomputed from the posted collections in the same transaction as each collection.
+model RdInstallment {
+  id             String              @id(map: "cssl_pk_rd_installments") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id     String              @db.Uuid
+  installment_no Int
+  scheduled_date DateTime            @db.Date
+  due_date       DateTime            @db.Date
+  amount         Decimal             @db.Decimal(18, 2)
+  paid_amount    Decimal             @default(0) @db.Decimal(18, 2)
+  paid_date      DateTime?           @db.Date
+  status         RdInstallmentStatus @default(UPCOMING)
+
+  account RdAccount @relation(fields: [account_id], references: [id], map: "cssl_fk_rd_installments_account_id")
+
+  @@unique([account_id, installment_no], map: "cssl_uq_rd_installments_account_no")
+  @@index([due_date, status], map: "cssl_idx_rd_installments_due_status")
+  @@map("cssl_rd_installments")
+}
+
+/// Posted RD transactions. Inserted together with their voucher; append-only (trigger).
+/// COLLECTION: amount is credited to the deposit, late_fee is income; cash_amount = amount + late_fee.
+/// INTEREST:   amount is the interest credited to the deposit at closure; cash_amount = 0.
+/// CLOSURE:    amount is the deposit debited; late fee and penalty are deducted; cash_amount = amount - late_fee - penalty.
+model RdTransaction {
+  id              String       @id(map: "cssl_pk_rd_transactions") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id      String       @db.Uuid
+  branch_id       String       @db.Uuid
+  txn_type        RdTxnType
+  amount          Decimal      @db.Decimal(18, 2)
+  late_fee        Decimal      @default(0) @db.Decimal(18, 2)
+  penalty         Decimal      @default(0) @db.Decimal(18, 2)
+  cash_amount     Decimal      @db.Decimal(18, 2)
+  balance_after   Decimal      @db.Decimal(18, 2)
+  value_date      DateTime     @db.Date
+  payment_mode    PaymentMode?
+  payment_ref     String?      @db.VarChar(100)
+  bank_account_id String?      @db.Uuid
+  remarks         String?      @db.Text
+  txn_status      TxnStatus    @default(POSTED)
+  voucher_id      String       @db.Uuid
+  approval_id     String?      @db.Uuid
+  posted_at       DateTime     @default(now()) @db.Timestamptz(6)
+  created_by      String       @db.Uuid
+
+  account RdAccount @relation(fields: [account_id], references: [id], map: "cssl_fk_rd_transactions_account_id")
+
+  @@index([account_id, value_date], map: "cssl_idx_rd_transactions_account_value_date")
+  @@index([voucher_id], map: "cssl_idx_rd_transactions_voucher_id")
+  @@map("cssl_rd_transactions")
+}
+
+/// One status-refresh job (BullMQ): marks matured accounts and refreshes missed / overdue counts and the default flag.
+model RdStatusRun {
+  id                 String       @id(map: "cssl_pk_rd_status_runs") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  as_of_date         DateTime     @db.Date
+  branch_id          String?      @db.Uuid
+  status             JobRunStatus @default(QUEUED)
+  accounts_checked   Int          @default(0)
+  accounts_matured   Int          @default(0)
+  accounts_defaulted Int          @default(0)
+  accounts_failed    Int          @default(0)
+  errors             Json         @default("[]")
+  requested_by       String       @db.Uuid
+  requested_at       DateTime     @default(now()) @db.Timestamptz(6)
+  started_at         DateTime?    @db.Timestamptz(6)
+  finished_at        DateTime?    @db.Timestamptz(6)
+
+  @@index([as_of_date], map: "cssl_idx_rd_status_runs_as_of")
+  @@map("cssl_rd_status_runs")
+}
+
+// ───────────────────────────── Fixed deposits (rules Phase 6) ─────────────────────────────
+
+/// FD scheme master. `terms` (rate slabs, interest methods, premature and TDS rules) is validated by fdTermsSchema.
+model FdScheme {
+  id          String       @id(map: "cssl_pk_fd_schemes") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code        String       @db.VarChar(20)
+  name        String       @db.VarChar(150)
+  name_gu     String?      @db.VarChar(150)
+  description String?      @db.Text
+  status      RecordStatus @default(ACTIVE)
+  terms       Json
+  created_at  DateTime     @default(now()) @db.Timestamptz(6)
+  updated_at  DateTime     @default(now()) @updatedAt @db.Timestamptz(6)
+  created_by  String?      @db.Uuid
+  updated_by  String?      @db.Uuid
+
+  accounts FdAccount[]
+
+  @@unique([code], map: "cssl_uq_fd_schemes_code")
+  @@map("cssl_fd_schemes")
+}
+
+/// Fixed deposit account. `terms` is the scheme snapshot at opening; `interest_rate` is the contracted rate.
+/// `balance` (principal + interest credited to the deposit) is reconciled against sub-ledger FD by
+/// cssl_vw_fd_balance_mismatches; `interest_payable` (posted payouts not yet paid out) against sub-ledger FD_INT.
+model FdAccount {
+  id               String             @id(map: "cssl_pk_fd_accounts") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_no       String?            @db.VarChar(40)
+  member_id        String             @db.Uuid
+  branch_id        String             @db.Uuid
+  scheme_id        String             @db.Uuid
+  terms            Json
+  interest_type    FdInterestType
+  payout_frequency FdPayoutFrequency?
+  principal        Decimal            @db.Decimal(18, 2)
+  interest_rate    Decimal            @db.Decimal(9, 4)
+  /// Deposit (value) date: interest runs from here.
+  opened_date      DateTime           @db.Date
+  tenure_months    Int
+  tenure_days      Int
+  maturity_date    DateTime           @db.Date
+  /// Engine projection at opening: total interest over the tenure and the amount paid on the maturity date.
+  total_interest   Decimal            @db.Decimal(18, 2)
+  maturity_amount  Decimal            @db.Decimal(18, 2)
+  status           FdAccountStatus    @default(PENDING_APPROVAL)
+  approval_state   ApprovalState      @default(SUBMITTED)
+  balance          Decimal            @default(0) @db.Decimal(18, 2)
+  interest_payable Decimal            @default(0) @db.Decimal(18, 2)
+  /// Gross interest posted so far (credited to the deposit or to interest payable), before TDS.
+  interest_posted  Decimal            @default(0) @db.Decimal(18, 2)
+  tds_deducted     Decimal            @default(0) @db.Decimal(18, 2)
+  /// Payable interest paid out to the depositor (counter payments and at closure).
+  interest_paid    Decimal            @default(0) @db.Decimal(18, 2)
+  last_txn_date    DateTime?          @db.Date
+  closure_type     FdClosureType?
+  closed_date      DateTime?          @db.Date
+  status_reason    String?            @db.Text
+  renewed_from_id  String?            @db.Uuid
+  renewal_mode     FdRenewalMode?
+  remarks          String?            @db.Text
+  created_at       DateTime           @default(now()) @db.Timestamptz(6)
+  updated_at       DateTime           @default(now()) @updatedAt @db.Timestamptz(6)
+  created_by       String?            @db.Uuid
+  updated_by       String?            @db.Uuid
+
+  member       Member          @relation(fields: [member_id], references: [id], map: "cssl_fk_fd_accounts_member_id")
+  scheme       FdScheme        @relation(fields: [scheme_id], references: [id], map: "cssl_fk_fd_accounts_scheme_id")
+  renewed_from FdAccount?      @relation("FdRenewal", fields: [renewed_from_id], references: [id], map: "cssl_fk_fd_accounts_renewed_from_id")
+  renewal      FdAccount?      @relation("FdRenewal")
+  payouts      FdPayout[]
+  transactions FdTransaction[]
+
+  @@unique([account_no], map: "cssl_uq_fd_accounts_account_no")
+  @@unique([renewed_from_id], map: "cssl_uq_fd_accounts_renewed_from_id")
+  @@index([member_id], map: "cssl_idx_fd_accounts_member_id")
+  @@index([branch_id, status], map: "cssl_idx_fd_accounts_branch_status")
+  @@index([scheme_id], map: "cssl_idx_fd_accounts_scheme_id")
+  @@index([maturity_date, status], map: "cssl_idx_fd_accounts_maturity_status")
+  @@map("cssl_fd_accounts")
+}
+
+/// Non-cumulative payout schedule generated by the financial engine at opening. Dates and amounts never change;
+/// only the status moves (SCHEDULED → POSTED by the payout job or maturity, or → CANCELLED by a premature closure).
+model FdPayout {
+  id          String         @id(map: "cssl_pk_fd_payouts") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id  String         @db.Uuid
+  payout_no   Int
+  payout_date DateTime       @db.Date
+  interest    Decimal        @db.Decimal(18, 2)
+  status      FdPayoutStatus @default(SCHEDULED)
+  txn_id      String?        @db.Uuid
+
+  account FdAccount @relation(fields: [account_id], references: [id], map: "cssl_fk_fd_payouts_account_id")
+
+  @@unique([account_id, payout_no], map: "cssl_uq_fd_payouts_account_no")
+  @@index([payout_date, status], map: "cssl_idx_fd_payouts_date_status")
+  @@map("cssl_fd_payouts")
+}
+
+/// Posted FD transactions. Inserted together with their voucher; append-only (trigger).
+/// DEPOSIT:          amount credited to the deposit = cash_amount + transfer_amount (transfer = renewal from a matured FD).
+/// INTEREST:         amount = gross interest; tds_amount withheld; the net goes to the deposit or to interest payable (credit_to).
+/// INTEREST_PAYMENT: amount of payable interest paid out; cash_amount = amount.
+/// CLOSURE:          amount = deposit debited; payable_amount = unpaid interest paid with it; recovery_amount = excess interest
+///                   recovered; transfer_amount = moved into the renewal; cash_amount = amount + payable - recovery - transfer.
+model FdTransaction {
+  id                String       @id(map: "cssl_pk_fd_transactions") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id        String       @db.Uuid
+  branch_id         String       @db.Uuid
+  member_id         String       @db.Uuid
+  txn_type          FdTxnType
+  amount            Decimal      @db.Decimal(18, 2)
+  tds_amount        Decimal      @default(0) @db.Decimal(18, 2)
+  recovery_amount   Decimal      @default(0) @db.Decimal(18, 2)
+  payable_amount    Decimal      @default(0) @db.Decimal(18, 2)
+  transfer_amount   Decimal      @default(0) @db.Decimal(18, 2)
+  cash_amount       Decimal      @db.Decimal(18, 2)
+  balance_after     Decimal      @db.Decimal(18, 2)
+  payable_after     Decimal      @db.Decimal(18, 2)
+  /// INTEREST rows: 'DEPOSIT' or 'PAYABLE'.
+  credit_to         String?      @db.VarChar(10)
+  /// INTEREST rows: financial year of the value date (TDS is assessed per member per financial year).
+  financial_year_id String?      @db.Uuid
+  payout_id         String?      @db.Uuid
+  value_date        DateTime     @db.Date
+  payment_mode      PaymentMode?
+  payment_ref       String?      @db.VarChar(100)
+  bank_account_id   String?      @db.Uuid
+  remarks           String?      @db.Text
+  txn_status        TxnStatus    @default(POSTED)
+  voucher_id        String       @db.Uuid
+  approval_id       String?      @db.Uuid
+  posted_at         DateTime     @default(now()) @db.Timestamptz(6)
+  created_by        String       @db.Uuid
+
+  account FdAccount @relation(fields: [account_id], references: [id], map: "cssl_fk_fd_transactions_account_id")
+
+  @@unique([payout_id], map: "cssl_uq_fd_transactions_payout_id")
+  @@index([account_id, value_date], map: "cssl_idx_fd_transactions_account_value_date")
+  @@index([member_id, financial_year_id], map: "cssl_idx_fd_transactions_member_fy")
+  @@index([voucher_id], map: "cssl_idx_fd_transactions_voucher_id")
+  @@map("cssl_fd_transactions")
+}
+
+/// Form 15G / 15H declaration of a member for one financial year: no TDS on that member's interest in that year.
+model TdsDeclaration {
+  id                String       @id(map: "cssl_pk_tds_declarations") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  member_id         String       @db.Uuid
+  financial_year_id String       @db.Uuid
+  form_type         TdsFormType
+  declaration_date  DateTime     @db.Date
+  reference_no      String?      @db.VarChar(50)
+  remarks           String?      @db.Text
+  status            RecordStatus @default(ACTIVE)
+  created_at        DateTime     @default(now()) @db.Timestamptz(6)
+  updated_at        DateTime     @default(now()) @updatedAt @db.Timestamptz(6)
+  created_by        String?      @db.Uuid
+  updated_by        String?      @db.Uuid
+
+  member         Member        @relation(fields: [member_id], references: [id], map: "cssl_fk_tds_declarations_member_id")
+  financial_year FinancialYear @relation(fields: [financial_year_id], references: [id], map: "cssl_fk_tds_declarations_financial_year_id")
+
+  @@unique([member_id, financial_year_id], map: "cssl_uq_tds_declarations_member_fy")
+  @@map("cssl_tds_declarations")
+}
+
+/// One FD processing job (BullMQ): posts due non-cumulative payouts and marks matured deposits.
+/// Re-running is safe: a payout is posted once (unique source key and payout status).
+model FdRun {
+  id               String       @id(map: "cssl_pk_fd_runs") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  as_of_date       DateTime     @db.Date
+  branch_id        String?      @db.Uuid
+  status           JobRunStatus @default(QUEUED)
+  accounts_checked Int          @default(0)
+  payouts_posted   Int          @default(0)
+  accounts_matured Int          @default(0)
+  accounts_failed  Int          @default(0)
+  total_interest   Decimal      @default(0) @db.Decimal(18, 2)
+  total_tds        Decimal      @default(0) @db.Decimal(18, 2)
+  errors           Json         @default("[]")
+  requested_by     String       @db.Uuid
+  requested_at     DateTime     @default(now()) @db.Timestamptz(6)
+  started_at       DateTime?    @db.Timestamptz(6)
+  finished_at      DateTime?    @db.Timestamptz(6)
+
+  @@index([as_of_date], map: "cssl_idx_fd_runs_as_of")
+  @@map("cssl_fd_runs")
+}
+
+// ───────────────────────────── Loans (rules Phase 8) ─────────────────────────────
+
+/// Loan product master. `terms` (schedule method, fees, penal, allocation order, eligibility, guarantor and security
+/// rules) is validated by loanTermsSchema. SECURED and GOLD products are usable only when setting `loan.features` enables them.
+model LoanProduct {
+  id          String       @id(map: "cssl_pk_loan_products") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code        String       @db.VarChar(20)
+  name        String       @db.VarChar(150)
+  name_gu     String?      @db.VarChar(150)
+  description String?      @db.Text
+  category    LoanCategory
+  status      RecordStatus @default(ACTIVE)
+  terms       Json
+  created_at  DateTime     @default(now()) @db.Timestamptz(6)
+  updated_at  DateTime     @default(now()) @updatedAt @db.Timestamptz(6)
+  created_by  String?      @db.Uuid
+  updated_by  String?      @db.Uuid
+
+  accounts LoanAccount[]
+
+  @@unique([code], map: "cssl_uq_loan_products_code")
+  @@map("cssl_loan_products")
+}
+
+/// One loan from application to closure. `terms` is the product snapshot taken at application.
+/// Origination: APPLIED → RECOMMENDED (assessment done, sanction approval pending) → SANCTIONED → ACTIVE (disbursed) → CLOSED.
+/// Servicing state stored here is what has been POSTED: `principal_outstanding` is reconciled against sub-ledger LOAN
+/// (cssl_vw_loan_balance_mismatches) and `advance_balance` against sub-ledger LOAN_ADV (cssl_vw_loan_advance_mismatches).
+/// The position fields (dpd … asset_class) are refreshed by the overdue job and by every transaction.
+model LoanAccount {
+  id                        String           @id(map: "cssl_pk_loan_accounts") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  application_no            String           @db.VarChar(40)
+  account_no                String?          @db.VarChar(40)
+  member_id                 String           @db.Uuid
+  branch_id                 String           @db.Uuid
+  product_id                String           @db.Uuid
+  category                  LoanCategory
+  terms                     Json
+  status                    LoanStatus       @default(APPLIED)
+  application_date          DateTime         @db.Date
+  requested_amount          Decimal          @db.Decimal(18, 2)
+  requested_installments    Int
+  purpose                   String           @db.Text
+  monthly_income            Decimal?         @db.Decimal(18, 2)
+  other_monthly_obligations Decimal?         @db.Decimal(18, 2)
+  risk_grade                LoanRiskGrade?
+  assessment_remarks        String?          @db.Text
+  assessed_by               String?          @db.Uuid
+  assessed_at               DateTime?        @db.Timestamptz(6)
+  /// Terms going for (or given) sanction: set by the assessment, fixed at sanction.
+  loan_amount               Decimal?         @db.Decimal(18, 2)
+  interest_rate             Decimal?         @db.Decimal(9, 4)
+  installment_count         Int?
+  recommended_by            String?          @db.Uuid
+  recommended_at            DateTime?        @db.Timestamptz(6)
+  sanction_date             DateTime?        @db.Date
+  sanction_approval_id      String?          @db.Uuid
+  agreement_date            DateTime?        @db.Date
+  agreement_no              String?          @db.VarChar(50)
+  disbursement_date         DateTime?        @db.Date
+  first_due_date            DateTime?        @db.Date
+  maturity_date             DateTime?        @db.Date
+  installment_amount        Decimal?         @db.Decimal(18, 2)
+  /// Interest of the schedule at disbursement (projection; interest is income only when received).
+  scheduled_interest        Decimal?         @db.Decimal(18, 2)
+  processing_fee            Decimal          @default(0) @db.Decimal(18, 2)
+  fee_tax                   Decimal          @default(0) @db.Decimal(18, 2)
+  net_disbursed             Decimal?         @db.Decimal(18, 2)
+  /// Current schedule revision (1 at disbursement; +1 per part payment).
+  schedule_revision         Int              @default(0)
+  principal_outstanding     Decimal          @default(0) @db.Decimal(18, 2)
+  interest_received         Decimal          @default(0) @db.Decimal(18, 2)
+  penal_received            Decimal          @default(0) @db.Decimal(18, 2)
+  charges_received          Decimal          @default(0) @db.Decimal(18, 2)
+  advance_balance           Decimal          @default(0) @db.Decimal(18, 2)
+  dpd                       Int              @default(0)
+  overdue_principal         Decimal          @default(0) @db.Decimal(18, 2)
+  overdue_interest          Decimal          @default(0) @db.Decimal(18, 2)
+  penal_due                 Decimal          @default(0) @db.Decimal(18, 2)
+  charges_due               Decimal          @default(0) @db.Decimal(18, 2)
+  asset_class               String?          @db.VarChar(30)
+  position_as_of            DateTime?        @db.Date
+  last_txn_date             DateTime?        @db.Date
+  closure_type              LoanClosureType?
+  closed_date               DateTime?        @db.Date
+  status_reason             String?          @db.Text
+  remarks                   String?          @db.Text
+  created_at                DateTime         @default(now()) @db.Timestamptz(6)
+  updated_at                DateTime         @default(now()) @updatedAt @db.Timestamptz(6)
+  created_by                String?          @db.Uuid
+  updated_by                String?          @db.Uuid
+
+  member          Member                     @relation(fields: [member_id], references: [id], map: "cssl_fk_loan_accounts_member_id")
+  product         LoanProduct                @relation(fields: [product_id], references: [id], map: "cssl_fk_loan_accounts_product_id")
+  installments    LoanInstallment[]
+  transactions    LoanTransaction[]
+  guarantors      LoanGuarantor[]
+  collaterals     LoanCollateral[]
+  documents       LoanDocument[]
+  charges         LoanCharge[]
+  revisions       LoanScheduleRevision[]
+  snapshots       LoanOverdueSnapshot[]
+  classifications LoanClassificationChange[]
+
+  @@unique([application_no], map: "cssl_uq_loan_accounts_application_no")
+  @@unique([account_no], map: "cssl_uq_loan_accounts_account_no")
+  @@index([member_id], map: "cssl_idx_loan_accounts_member_id")
+  @@index([branch_id, status], map: "cssl_idx_loan_accounts_branch_status")
+  @@index([product_id], map: "cssl_idx_loan_accounts_product_id")
+  @@index([status, asset_class], map: "cssl_idx_loan_accounts_status_class")
+  @@map("cssl_loan_accounts")
+}
+
+/// Repayment schedule rows generated by the financial engine. Each part payment writes a complete new revision; only the
+/// rows of the account's `schedule_revision` are current. Schedule columns never change (trigger); `principal_paid`,
+/// `interest_paid` and `settled_date` record what has been posted against the row.
+model LoanInstallment {
+  id             String    @id(map: "cssl_pk_loan_installments") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id     String    @db.Uuid
+  revision       Int
+  installment_no Int
+  due_date       DateTime  @db.Date
+  opening        Decimal   @db.Decimal(18, 2)
+  principal      Decimal   @db.Decimal(18, 2)
+  interest       Decimal   @db.Decimal(18, 2)
+  amount         Decimal   @db.Decimal(18, 2)
+  closing        Decimal   @db.Decimal(18, 2)
+  principal_paid Decimal   @default(0) @db.Decimal(18, 2)
+  interest_paid  Decimal   @default(0) @db.Decimal(18, 2)
+  settled_date   DateTime? @db.Date
+
+  account LoanAccount @relation(fields: [account_id], references: [id], map: "cssl_fk_loan_installments_account_id")
+
+  @@unique([account_id, revision, installment_no], map: "cssl_uq_loan_installments_account_rev_no")
+  @@index([due_date], map: "cssl_idx_loan_installments_due_date")
+  @@map("cssl_loan_installments")
+}
+
+/// Posted loan transactions. Inserted together with their voucher; append-only (trigger).
+/// DISBURSEMENT:       principal = loan amount; fee + fee_tax deducted; amount = net paid out.
+/// REPAYMENT:          amount received = principal + interest + penal + charges + advance (advance > 0 = held for later dues).
+/// PART_PAYMENT:       as REPAYMENT, plus prepaid_principal (reduces the schedule; not counted in the replay).
+/// ADVANCE_ADJUSTMENT: advance (negative) applied to one installment on its due date; amount = 0 (no money moves).
+/// FORECLOSURE:        amount received; advance (negative) = held advance used; foreclosure_charge + fee_tax.
+/// `replay_amount` is the money the overdue engine replays as a payment on `value_date`.
+model LoanTransaction {
+  id                 String       @id(map: "cssl_pk_loan_transactions") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id         String       @db.Uuid
+  branch_id          String       @db.Uuid
+  member_id          String       @db.Uuid
+  txn_type           LoanTxnType
+  value_date         DateTime     @db.Date
+  amount             Decimal      @db.Decimal(18, 2)
+  principal          Decimal      @default(0) @db.Decimal(18, 2)
+  interest           Decimal      @default(0) @db.Decimal(18, 2)
+  penal              Decimal      @default(0) @db.Decimal(18, 2)
+  charges            Decimal      @default(0) @db.Decimal(18, 2)
+  advance            Decimal      @default(0) @db.Decimal(18, 2)
+  prepaid_principal  Decimal      @default(0) @db.Decimal(18, 2)
+  fee                Decimal      @default(0) @db.Decimal(18, 2)
+  foreclosure_charge Decimal      @default(0) @db.Decimal(18, 2)
+  fee_tax            Decimal      @default(0) @db.Decimal(18, 2)
+  replay_amount      Decimal      @default(0) @db.Decimal(18, 2)
+  principal_after    Decimal      @db.Decimal(18, 2)
+  installment_id     String?      @db.Uuid
+  part_payment_mode  String?      @db.VarChar(20)
+  payment_mode       PaymentMode?
+  payment_ref        String?      @db.VarChar(100)
+  bank_account_id    String?      @db.Uuid
+  remarks            String?      @db.Text
+  txn_status         TxnStatus    @default(POSTED)
+  voucher_id         String       @db.Uuid
+  approval_id        String?      @db.Uuid
+  posted_at          DateTime     @default(now()) @db.Timestamptz(6)
+  created_by         String       @db.Uuid
+
+  account LoanAccount @relation(fields: [account_id], references: [id], map: "cssl_fk_loan_transactions_account_id")
+
+  @@unique([installment_id], map: "cssl_uq_loan_transactions_installment_id")
+  @@index([account_id, value_date], map: "cssl_idx_loan_transactions_account_value_date")
+  @@index([voucher_id], map: "cssl_idx_loan_transactions_voucher_id")
+  @@map("cssl_loan_transactions")
+}
+
+/// Guarantor register: a member guaranteeing a loan. Released automatically when the loan closes.
+model LoanGuarantor {
+  id                  String         @id(map: "cssl_pk_loan_guarantors") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id          String         @db.Uuid
+  guarantor_member_id String         @db.Uuid
+  consent_date        DateTime?      @db.Date
+  status              LoanLinkStatus @default(ACTIVE)
+  released_date       DateTime?      @db.Date
+  remarks             String?        @db.Text
+  created_at          DateTime       @default(now()) @db.Timestamptz(6)
+  updated_at          DateTime       @default(now()) @updatedAt @db.Timestamptz(6)
+  created_by          String?        @db.Uuid
+  updated_by          String?        @db.Uuid
+
+  account   LoanAccount @relation(fields: [account_id], references: [id], map: "cssl_fk_loan_guarantors_account_id")
+  guarantor Member      @relation(fields: [guarantor_member_id], references: [id], map: "cssl_fk_loan_guarantors_member_id")
+
+  @@unique([account_id, guarantor_member_id], map: "cssl_uq_loan_guarantors_account_member")
+  @@index([guarantor_member_id, status], map: "cssl_idx_loan_guarantors_member_status")
+  @@map("cssl_loan_guarantors")
+}
+
+/// Security register: collateral (gold, property, vehicle, …) pledged for a loan. Released when the loan closes.
+model LoanCollateral {
+  id                 String           @id(map: "cssl_pk_loan_collaterals") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id         String           @db.Uuid
+  security_type      LoanSecurityType
+  description        String           @db.Text
+  reference_no       String?          @db.VarChar(100)
+  value              Decimal          @db.Decimal(18, 2)
+  valuation_date     DateTime         @db.Date
+  valuer_name        String?          @db.VarChar(150)
+  gross_weight_grams Decimal?         @db.Decimal(12, 3)
+  net_weight_grams   Decimal?         @db.Decimal(12, 3)
+  purity_karat       Int?
+  file_id            String?          @db.Uuid
+  status             LoanLinkStatus   @default(ACTIVE)
+  released_date      DateTime?        @db.Date
+  remarks            String?          @db.Text
+  created_at         DateTime         @default(now()) @db.Timestamptz(6)
+  updated_at         DateTime         @default(now()) @updatedAt @db.Timestamptz(6)
+  created_by         String?          @db.Uuid
+  updated_by         String?          @db.Uuid
+
+  account LoanAccount @relation(fields: [account_id], references: [id], map: "cssl_fk_loan_collaterals_account_id")
+
+  @@index([account_id], map: "cssl_idx_loan_collaterals_account_id")
+  @@index([status, security_type], map: "cssl_idx_loan_collaterals_status_type")
+  @@map("cssl_loan_collaterals")
+}
+
+/// Loan documents (file in local storage) with maker-checker verification (verifier ≠ uploader).
+model LoanDocument {
+  id                   String             @id(map: "cssl_pk_loan_documents") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id           String             @db.Uuid
+  document_type        LoanDocumentType
+  file_id              String             @db.Uuid
+  status               VerificationStatus @default(PENDING)
+  remarks              String?            @db.Text
+  uploaded_by          String             @db.Uuid
+  uploaded_at          DateTime           @default(now()) @db.Timestamptz(6)
+  verified_by          String?            @db.Uuid
+  verified_at          DateTime?          @db.Timestamptz(6)
+  verification_remarks String?            @db.Text
+
+  account LoanAccount @relation(fields: [account_id], references: [id], map: "cssl_fk_loan_documents_account_id")
+
+  @@index([account_id], map: "cssl_idx_loan_documents_account_id")
+  @@map("cssl_loan_documents")
+}
+
+/// Other charges levied on a loan (cheque bounce, notice, legal). No voucher: income is booked when the charge is
+/// recovered through a repayment (cash basis). Append-only.
+model LoanCharge {
+  id          String         @id(map: "cssl_pk_loan_charges") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id  String         @db.Uuid
+  charge_type LoanChargeType
+  amount      Decimal        @db.Decimal(18, 2)
+  charge_date DateTime       @db.Date
+  remarks     String?        @db.Text
+  created_at  DateTime       @default(now()) @db.Timestamptz(6)
+  created_by  String         @db.Uuid
+
+  account LoanAccount @relation(fields: [account_id], references: [id], map: "cssl_fk_loan_charges_account_id")
+
+  @@index([account_id, charge_date], map: "cssl_idx_loan_charges_account_date")
+  @@map("cssl_loan_charges")
+}
+
+/// Record of a schedule revision (part payment).
+model LoanScheduleRevision {
+  id                     String   @id(map: "cssl_pk_loan_schedule_revisions") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id             String   @db.Uuid
+  revision               Int
+  reason                 String   @db.VarChar(30)
+  mode                   String?  @db.VarChar(20)
+  effective_date         DateTime @db.Date
+  txn_id                 String?  @db.Uuid
+  outstanding_before     Decimal  @db.Decimal(18, 2)
+  outstanding_after      Decimal  @db.Decimal(18, 2)
+  new_installment_amount Decimal  @db.Decimal(18, 2)
+  remaining_installments Int
+  created_at             DateTime @default(now()) @db.Timestamptz(6)
+  created_by             String   @db.Uuid
+
+  account LoanAccount @relation(fields: [account_id], references: [id], map: "cssl_fk_loan_schedule_revisions_account_id")
+
+  @@unique([account_id, revision], map: "cssl_uq_loan_schedule_revisions_account_rev")
+  @@map("cssl_loan_schedule_revisions")
+}
+
+/// Position of an active loan as of a date, written by the overdue job (one row per loan per date; a re-run updates it).
+model LoanOverdueSnapshot {
+  id                    String   @id(map: "cssl_pk_loan_overdue_snapshots") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id            String   @db.Uuid
+  as_of_date            DateTime @db.Date
+  run_id                String?  @db.Uuid
+  dpd                   Int
+  principal_outstanding Decimal  @db.Decimal(18, 2)
+  overdue_principal     Decimal  @db.Decimal(18, 2)
+  overdue_interest      Decimal  @db.Decimal(18, 2)
+  penal_due             Decimal  @db.Decimal(18, 2)
+  charges_due           Decimal  @db.Decimal(18, 2)
+  advance_balance       Decimal  @db.Decimal(18, 2)
+  asset_class           String   @db.VarChar(30)
+  created_at            DateTime @default(now()) @db.Timestamptz(6)
+  updated_at            DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  account LoanAccount @relation(fields: [account_id], references: [id], map: "cssl_fk_loan_overdue_snapshots_account_id")
+
+  @@unique([account_id, as_of_date], map: "cssl_uq_loan_overdue_snapshots_account_date")
+  @@index([as_of_date, asset_class], map: "cssl_idx_loan_overdue_snapshots_date_class")
+  @@map("cssl_loan_overdue_snapshots")
+}
+
+/// Asset-classification history: a row each time a loan moves to another bucket.
+model LoanClassificationChange {
+  id         String   @id(map: "cssl_pk_loan_classification_changes") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String   @db.Uuid
+  as_of_date DateTime @db.Date
+  from_class String?  @db.VarChar(30)
+  to_class   String   @db.VarChar(30)
+  dpd        Int
+  run_id     String?  @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+
+  account LoanAccount @relation(fields: [account_id], references: [id], map: "cssl_fk_loan_classification_changes_account_id")
+
+  @@index([account_id, as_of_date], map: "cssl_idx_loan_classification_changes_account_date")
+  @@map("cssl_loan_classification_changes")
+}
+
+/// One loan overdue job (BullMQ): posts due advance adjustments, refreshes DPD / penal / classification and writes the
+/// daily snapshot. Re-running for the same date is safe: adjustments are unique per installment and snapshots per date.
+model LoanRun {
+  id                     String       @id(map: "cssl_pk_loan_runs") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  as_of_date             DateTime     @db.Date
+  branch_id              String?      @db.Uuid
+  status                 JobRunStatus @default(QUEUED)
+  accounts_checked       Int          @default(0)
+  adjustments_posted     Int          @default(0)
+  classification_changes Int          @default(0)
+  accounts_closed        Int          @default(0)
+  accounts_failed        Int          @default(0)
+  total_overdue          Decimal      @default(0) @db.Decimal(18, 2)
+  errors                 Json         @default("[]")
+  requested_by           String       @db.Uuid
+  requested_at           DateTime     @default(now()) @db.Timestamptz(6)
+  started_at             DateTime?    @db.Timestamptz(6)
+  finished_at            DateTime?    @db.Timestamptz(6)
+
+  @@index([as_of_date], map: "cssl_idx_loan_runs_as_of")
+  @@map("cssl_loan_runs")
+}
+
+// ───────────────── Agents, collections, settlement and commission (rules Phases 9 admin, 13) ─────────────────
+
+enum AgentAccountType {
+  RD
+  LOAN
+  SAVINGS
+
+  @@map("cssl_enum_agent_account_type")
+}
+
+/// CASH collections post on receipt (to agent clearing); digital ones wait for staff verification.
+enum AgentCollectionStatus {
+  PENDING_VERIFICATION
+  POSTED
+  REJECTED
+
+  @@map("cssl_enum_agent_collection_status")
+}
+
+enum AgentSettlementStatus {
+  PENDING_APPROVAL
+  SETTLED
+  REJECTED
+
+  @@map("cssl_enum_agent_settlement_status")
+}
+
+/// APPROVED = accrued (expense and payable posted); PAID = payment voucher posted.
+enum AgentCommissionStatus {
+  PENDING_APPROVAL
+  APPROVED
+  PAID
+  REJECTED
+
+  @@map("cssl_enum_agent_commission_status")
+}
+
+enum AgentAttendanceStatus {
+  PRESENT
+  ABSENT
+  HALF_DAY
+  LEAVE
+
+  @@map("cssl_enum_agent_attendance_status")
+}
+
+/// Collection area (route) within a branch.
+model AgentArea {
+  id          String       @id(map: "cssl_pk_agent_areas") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  branch_id   String       @db.Uuid
+  code        String       @db.VarChar(20)
+  name        String       @db.VarChar(150)
+  name_gu     String?      @db.VarChar(150)
+  description String?      @db.Text
+  status      RecordStatus @default(ACTIVE)
+  created_at  DateTime     @default(now()) @db.Timestamptz(6)
+  updated_at  DateTime     @default(now()) @updatedAt @db.Timestamptz(6)
+  created_by  String?      @db.Uuid
+  updated_by  String?      @db.Uuid
+
+  branch Branch  @relation(fields: [branch_id], references: [id], map: "cssl_fk_agent_areas_branch_id")
+  agents Agent[]
+
+  @@unique([branch_id, code], map: "cssl_uq_agent_areas_branch_code")
+  @@map("cssl_agent_areas")
+}
+
+/// Commission plan: `rule` is validated by commissionRuleSchema and evaluated by the financial engine.
+/// Each commission keeps a snapshot of the rule it was computed with.
+model CommissionPlan {
+  id            String       @id(map: "cssl_pk_commission_plans") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code          String       @db.VarChar(20)
+  name          String       @db.VarChar(150)
+  name_gu       String?      @db.VarChar(150)
+  rule          Json
+  rounding_mode String       @db.VarChar(20)
+  rounding_unit String       @db.VarChar(10)
+  status        RecordStatus @default(ACTIVE)
+  created_at    DateTime     @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime     @default(now()) @updatedAt @db.Timestamptz(6)
+  created_by    String?      @db.Uuid
+  updated_by    String?      @db.Uuid
+
+  agents      Agent[]
+  commissions AgentCommission[]
+
+  @@unique([code], map: "cssl_uq_commission_plans_code")
+  @@map("cssl_commission_plans")
+}
+
+/// Agent master: a staff user (one agent record per user) working for one branch.
+model Agent {
+  id                 String       @id(map: "cssl_pk_agents") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id            String       @db.Uuid
+  branch_id          String       @db.Uuid
+  area_id            String?      @db.Uuid
+  agent_code         String       @db.VarChar(40)
+  commission_plan_id String?      @db.Uuid
+  /// Most cash the agent may hold before settling; NULL = no limit.
+  cash_limit         Decimal?     @db.Decimal(18, 2)
+  joining_date       DateTime     @db.Date
+  status             RecordStatus @default(ACTIVE)
+  remarks            String?      @db.Text
+  created_at         DateTime     @default(now()) @db.Timestamptz(6)
+  updated_at         DateTime     @default(now()) @updatedAt @db.Timestamptz(6)
+  created_by         String?      @db.Uuid
+  updated_by         String?      @db.Uuid
+
+  user        User              @relation("AgentUser", fields: [user_id], references: [id], map: "cssl_fk_agents_user_id")
+  branch      Branch            @relation(fields: [branch_id], references: [id], map: "cssl_fk_agents_branch_id")
+  area        AgentArea?        @relation(fields: [area_id], references: [id], map: "cssl_fk_agents_area_id")
+  plan        CommissionPlan?   @relation(fields: [commission_plan_id], references: [id], map: "cssl_fk_agents_commission_plan_id")
+  allocations AgentAllocation[]
+  targets     AgentTarget[]
+  attendance  AgentAttendance[]
+  collections AgentCollection[]
+  settlements AgentSettlement[]
+  commissions AgentCommission[]
+
+  @@unique([user_id], map: "cssl_uq_agents_user_id")
+  @@unique([agent_code], map: "cssl_uq_agents_agent_code")
+  @@index([branch_id, status], map: "cssl_idx_agents_branch_status")
+  @@map("cssl_agents")
+}
+
+/// Account allocated to an agent, with history. `active_slot` is 1 while the allocation is current and NULL once it
+/// ends, so the unique key allows exactly one current agent per account and any number of past ones.
+model AgentAllocation {
+  id           String           @id(map: "cssl_pk_agent_allocations") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  agent_id     String           @db.Uuid
+  branch_id    String           @db.Uuid
+  account_type AgentAccountType
+  account_id   String           @db.Uuid
+  member_id    String           @db.Uuid
+  from_date    DateTime         @db.Date
+  to_date      DateTime?        @db.Date
+  active_slot  Int?             @db.SmallInt
+  reason       String?          @db.Text
+  end_reason   String?          @db.Text
+  created_at   DateTime         @default(now()) @db.Timestamptz(6)
+  created_by   String           @db.Uuid
+  ended_at     DateTime?        @db.Timestamptz(6)
+  ended_by     String?          @db.Uuid
+
+  agent  Agent  @relation(fields: [agent_id], references: [id], map: "cssl_fk_agent_allocations_agent_id")
+  member Member @relation(fields: [member_id], references: [id], map: "cssl_fk_agent_allocations_member_id")
+
+  @@unique([account_type, account_id, active_slot], map: "cssl_uq_agent_allocations_account_active")
+  @@index([agent_id, active_slot], map: "cssl_idx_agent_allocations_agent_active")
+  @@map("cssl_agent_allocations")
+}
+
+/// Monthly collection target of an agent.
+model AgentTarget {
+  id                String   @id(map: "cssl_pk_agent_targets") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  agent_id          String   @db.Uuid
+  period_start      DateTime @db.Date
+  period_end        DateTime @db.Date
+  collection_target Decimal  @db.Decimal(18, 2)
+  account_target    Int      @default(0)
+  remarks           String?  @db.Text
+  created_at        DateTime @default(now()) @db.Timestamptz(6)
+  updated_at        DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+  created_by        String?  @db.Uuid
+  updated_by        String?  @db.Uuid
+
+  agent Agent @relation(fields: [agent_id], references: [id], map: "cssl_fk_agent_targets_agent_id")
+
+  @@unique([agent_id, period_start], map: "cssl_uq_agent_targets_agent_period")
+  @@map("cssl_agent_targets")
+}
+
+model AgentAttendance {
+  id              String                @id(map: "cssl_pk_agent_attendance") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  agent_id        String                @db.Uuid
+  attendance_date DateTime              @db.Date
+  status          AgentAttendanceStatus
+  check_in_at     DateTime?             @db.Timestamptz(6)
+  check_out_at    DateTime?             @db.Timestamptz(6)
+  remarks         String?               @db.Text
+  recorded_by     String                @db.Uuid
+  created_at      DateTime              @default(now()) @db.Timestamptz(6)
+  updated_at      DateTime              @default(now()) @updatedAt @db.Timestamptz(6)
+
+  agent Agent @relation(fields: [agent_id], references: [id], map: "cssl_fk_agent_attendance_agent_id")
+
+  @@unique([agent_id, attendance_date], map: "cssl_uq_agent_attendance_agent_date")
+  @@index([attendance_date], map: "cssl_idx_agent_attendance_date")
+  @@map("cssl_agent_attendance")
+}
+
+/// A collection by an agent. `client_txn_id` (the client's transaction UUID) is unique, so a retried or duplicated
+/// submission can never post twice. A POSTED row links the RD / loan / savings transaction and its voucher; cash
+/// collections debit agent clearing until an end-of-day settlement clears them.
+model AgentCollection {
+  id               String                @id(map: "cssl_pk_agent_collections") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  client_txn_id    String                @db.Uuid
+  agent_id         String                @db.Uuid
+  branch_id        String                @db.Uuid
+  member_id        String                @db.Uuid
+  account_type     AgentAccountType
+  account_id       String                @db.Uuid
+  amount           Decimal               @db.Decimal(18, 2)
+  late_fee         Decimal               @default(0) @db.Decimal(18, 2)
+  payment_mode     PaymentMode
+  payment_ref      String?               @db.VarChar(100)
+  value_date       DateTime              @db.Date
+  collected_at     DateTime              @default(now()) @db.Timestamptz(6)
+  status           AgentCollectionStatus
+  receipt_no       String?               @db.VarChar(40)
+  /// Random token printed as a QR code on the receipt (public verification).
+  verify_token     String?               @db.VarChar(64)
+  source_txn_id    String?               @db.Uuid
+  voucher_id       String?               @db.Uuid
+  bank_account_id  String?               @db.Uuid
+  posted_at        DateTime?             @db.Timestamptz(6)
+  verified_by      String?               @db.Uuid
+  verified_at      DateTime?             @db.Timestamptz(6)
+  rejection_reason String?               @db.Text
+  settlement_id    String?               @db.Uuid
+  commission_id    String?               @db.Uuid
+  remarks          String?               @db.Text
+  device_id        String?               @db.VarChar(200)
+  /// Member's signature captured on the agent's device: SVG path data (M/L commands) in a 0–1000 × 0–400 box.
+  signature        String?               @db.Text
+  /// When the agent recorded the collection on the device (may be earlier than created_at for offline collections).
+  device_recorded_at DateTime?           @db.Timestamptz(6)
+  created_at       DateTime              @default(now()) @db.Timestamptz(6)
+  created_by       String                @db.Uuid
+
+  agent      Agent            @relation(fields: [agent_id], references: [id], map: "cssl_fk_agent_collections_agent_id")
+  member     Member           @relation(fields: [member_id], references: [id], map: "cssl_fk_agent_collections_member_id")
+  settlement AgentSettlement? @relation(fields: [settlement_id], references: [id], map: "cssl_fk_agent_collections_settlement_id")
+  commission AgentCommission? @relation(fields: [commission_id], references: [id], map: "cssl_fk_agent_collections_commission_id")
+
+  @@unique([client_txn_id], map: "cssl_uq_agent_collections_client_txn_id")
+  @@unique([receipt_no], map: "cssl_uq_agent_collections_receipt_no")
+  @@unique([verify_token], map: "cssl_uq_agent_collections_verify_token")
+  @@index([agent_id, status], map: "cssl_idx_agent_collections_agent_status")
+  @@index([settlement_id], map: "cssl_idx_agent_collections_settlement_id")
+  @@index([commission_id], map: "cssl_idx_agent_collections_commission_id")
+  @@index([branch_id, value_date], map: "cssl_idx_agent_collections_branch_value_date")
+  @@index([account_type, account_id], map: "cssl_idx_agent_collections_account")
+  @@map("cssl_agent_collections")
+}
+
+/// End-of-day settlement: the agent hands in cash against the posted cash collections not yet settled.
+/// `pending_slot` is 1 while awaiting approval (one pending settlement per agent) and NULL afterwards.
+model AgentSettlement {
+  id               String                @id(map: "cssl_pk_agent_settlements") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  settlement_no    String                @db.VarChar(40)
+  agent_id         String                @db.Uuid
+  branch_id        String                @db.Uuid
+  settlement_date  DateTime              @db.Date
+  expected_amount  Decimal               @db.Decimal(18, 2)
+  received_amount  Decimal               @db.Decimal(18, 2)
+  shortage         Decimal               @default(0) @db.Decimal(18, 2)
+  excess           Decimal               @default(0) @db.Decimal(18, 2)
+  collection_count Int
+  status           AgentSettlementStatus @default(PENDING_APPROVAL)
+  pending_slot     Int?                  @db.SmallInt
+  voucher_id       String?               @db.Uuid
+  approval_id      String?               @db.Uuid
+  remarks          String?               @db.Text
+  created_at       DateTime              @default(now()) @db.Timestamptz(6)
+  created_by       String                @db.Uuid
+  decided_at       DateTime?             @db.Timestamptz(6)
+  decided_by       String?               @db.Uuid
+
+  agent       Agent             @relation(fields: [agent_id], references: [id], map: "cssl_fk_agent_settlements_agent_id")
+  collections AgentCollection[]
+
+  @@unique([settlement_no], map: "cssl_uq_agent_settlements_settlement_no")
+  @@unique([agent_id, pending_slot], map: "cssl_uq_agent_settlements_agent_pending")
+  @@index([branch_id, settlement_date], map: "cssl_idx_agent_settlements_branch_date")
+  @@map("cssl_agent_settlements")
+}
+
+/// Commission of an agent for a month, computed by the engine from posted collections not yet commissioned.
+/// `active_slot` is 1 unless REJECTED, so an agent has one live commission per month.
+model AgentCommission {
+  id                 String                @id(map: "cssl_pk_agent_commissions") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  agent_id           String                @db.Uuid
+  branch_id          String                @db.Uuid
+  plan_id            String                @db.Uuid
+  period_start       DateTime              @db.Date
+  period_end         DateTime              @db.Date
+  total_collection   Decimal               @db.Decimal(18, 2)
+  transaction_count  Int
+  commission         Decimal               @db.Decimal(18, 2)
+  breakdown          Json                  @default("[]")
+  rule               Json
+  status             AgentCommissionStatus @default(PENDING_APPROVAL)
+  active_slot        Int?                  @db.SmallInt
+  approval_id        String?               @db.Uuid
+  accrual_voucher_id String?               @db.Uuid
+  payment_voucher_id String?               @db.Uuid
+  paid_date          DateTime?             @db.Date
+  paid_amount        Decimal               @default(0) @db.Decimal(18, 2)
+  shortage_recovered Decimal               @default(0) @db.Decimal(18, 2)
+  payment_mode       PaymentMode?
+  payment_ref        String?               @db.VarChar(100)
+  bank_account_id    String?               @db.Uuid
+  remarks            String?               @db.Text
+  created_at         DateTime              @default(now()) @db.Timestamptz(6)
+  updated_at         DateTime              @default(now()) @updatedAt @db.Timestamptz(6)
+  created_by         String                @db.Uuid
+  updated_by         String?               @db.Uuid
+
+  agent       Agent             @relation(fields: [agent_id], references: [id], map: "cssl_fk_agent_commissions_agent_id")
+  plan        CommissionPlan    @relation(fields: [plan_id], references: [id], map: "cssl_fk_agent_commissions_plan_id")
+  collections AgentCollection[]
+
+  @@unique([agent_id, period_start, active_slot], map: "cssl_uq_agent_commissions_agent_period_active")
+  @@index([period_start, status], map: "cssl_idx_agent_commissions_period_status")
+  @@map("cssl_agent_commissions")
+}
+// ───────────────────────────── Customer app (Phase 15) ─────────────────────────────
+
+enum ServiceRequestType {
+  /// A question for the society.
+  SUPPORT
+  COMPLAINT
+  /// Ask the branch to close a savings, RD or FD account (the closure itself is done by staff through maker-checker).
+  ACCOUNT_CLOSURE
+  /// Ask the branch for a stamped statement copy of an account.
+  STATEMENT_COPY
+
+  @@map("cssl_enum_service_request_type")
+}
+
+enum ServiceRequestStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  REJECTED
+  CANCELLED
+
+  @@map("cssl_enum_service_request_status")
+}
+
+/// A request a member raised in the customer app. No money moves and no record changes through it: staff read it in
+/// the admin web, do the work through the normal screens and answer in the request's conversation.
+model ServiceRequest {
+  id           String               @id(map: "cssl_pk_service_requests") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  request_no   String               @db.VarChar(40)
+  member_id    String               @db.Uuid
+  /// The member's branch when the request was raised (handled there).
+  branch_id    String               @db.Uuid
+  request_type ServiceRequestType
+  /// ACCOUNT_CLOSURE / STATEMENT_COPY: SAVINGS, RD, FD or LOAN, the account (owned by the member) and its number.
+  account_type String?              @db.VarChar(10)
+  account_id   String?              @db.Uuid
+  account_no   String?              @db.VarChar(40)
+  from_date    DateTime?            @db.Date
+  to_date      DateTime?            @db.Date
+  subject      String               @db.VarChar(150)
+  description  String               @db.Text
+  status       ServiceRequestStatus @default(OPEN)
+  /// Last staff answer given when the request was resolved or rejected (also kept in the conversation).
+  resolution   String?              @db.Text
+  created_at   DateTime             @default(now()) @db.Timestamptz(6)
+  /// The customer user who raised it.
+  created_by   String               @db.Uuid
+  updated_at   DateTime             @default(now()) @updatedAt @db.Timestamptz(6)
+  closed_at    DateTime?            @db.Timestamptz(6)
+  closed_by    String?              @db.Uuid
+
+  member   Member                  @relation(fields: [member_id], references: [id], map: "cssl_fk_service_requests_member_id")
+  branch   Branch                  @relation(fields: [branch_id], references: [id], map: "cssl_fk_service_requests_branch_id")
+  messages ServiceRequestMessage[]
+
+  @@unique([request_no], map: "cssl_uq_service_requests_request_no")
+  @@index([member_id, created_at], map: "cssl_idx_service_requests_member_created")
+  @@index([branch_id, status], map: "cssl_idx_service_requests_branch_status")
+  @@map("cssl_service_requests")
+}
+
+/// The conversation of a service request; append-only (trigger). `status_to` records a status change made with the message.
+model ServiceRequestMessage {
+  id          String                @id(map: "cssl_pk_service_request_messages") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  request_id  String                @db.Uuid
+  author_type UserType
+  author_id   String                @db.Uuid
+  body        String?               @db.Text
+  status_to   ServiceRequestStatus?
+  created_at  DateTime              @default(now()) @db.Timestamptz(6)
+
+  request ServiceRequest @relation(fields: [request_id], references: [id], map: "cssl_fk_service_request_messages_request_id")
+
+  @@index([request_id, created_at], map: "cssl_idx_service_request_messages_request_created")
+  @@map("cssl_service_request_messages")
+}

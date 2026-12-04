@@ -1,0 +1,21 @@
+{
+  "name": "@cssl/financial-engine",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Pure, decimal-precise financial calculation engine (RD, FD, savings, loans, commission). No I/O.",
+  "main": "dist/index.js",
+  "module": "dist/index.mjs",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.mjs", "require": "./dist/index.js" }
+  },
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "jest",
+    "test:coverage": "jest --coverage"
+  },
+  "dependencies": {
+    "decimal.js": "10.6.0"
+  }
+}

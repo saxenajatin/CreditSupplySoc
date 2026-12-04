@@ -1,0 +1,23 @@
+{
+  "title": "$t(terms:dashboard)",
+  "totalMembers": "કુલ સભ્યો",
+  "activeMembers": "સક્રિય સભ્યો",
+  "pendingApplications": "બાકી અરજીઓ",
+  "newMembersThisMonth": "આ મહિનાના નવા સભ્યો",
+  "shareCapital": "$t(terms:shareCapital)",
+  "cashInHand": "હાથ પરની રોકડ",
+  "bankBalance": "બેંક બેલેન્સ",
+  "pendingApprovals": "બાકી મંજૂરીઓ",
+  "membersByBranch": "શાખા મુજબ સભ્યો",
+  "shareCapitalByBranch": "શાખા મુજબ શેર મૂડી",
+  "membersByStatus": "સ્થિતિ મુજબ સભ્યો",
+  "admissionsTrend": "પ્રવેશ — છેલ્લા 12 મહિના",
+  "asOf": "તા. {{date}} મુજબ",
+  "laterPhases": "વસૂલાતના આંકડા તે મોડ્યુલ શરૂ થયા પછી અહીં દેખાશે.",
+  "savingsDeposits": "બચત થાપણો",
+  "rdDeposits": "રિકરિંગ ડિપોઝિટ",
+  "fdDeposits": "ફિક્સ્ડ ડિપોઝિટ",
+  "fdMaturingSoon": "30 દિવસમાં {{count}} પાકશે",
+  "loansOutstanding": "બાકી લોન",
+  "loansOverdue": "{{count}} મુદત વીતી · {{amount}}"
+}

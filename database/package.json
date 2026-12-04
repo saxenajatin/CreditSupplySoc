@@ -1,0 +1,33 @@
+{
+  "name": "@cssl/database",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Prisma schema, migrations, stored procedures (cssl_sp_*), seeds and local embedded PostgreSQL tooling",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "generate": "prisma generate",
+    "postinstall": "prisma generate",
+    "typecheck": "tsc -p tsconfig.json",
+    "db:start": "ts-node --transpile-only scripts/dev-db.ts",
+    "migrate:new": "ts-node --transpile-only scripts/new-migration.ts",
+    "migrate:deploy": "ts-node --transpile-only scripts/migrate.ts deploy",
+    "migrate:status": "ts-node --transpile-only scripts/migrate.ts status",
+    "migrate:check": "ts-node --transpile-only scripts/check-drift.ts",
+    "seed": "ts-node --transpile-only seeds/run.ts",
+    "test": "jest --runInBand"
+  },
+  "dependencies": {
+    "@prisma/client": "6.19.3",
+    "@cssl/shared-types": "0.1.0",
+    "@cssl/shared-validation": "0.1.0",
+    "@node-rs/argon2": "2.2.2"
+  },
+  "devDependencies": {
+    "embedded-postgres": "17.12.0-beta.19",
+    "pg": "8.23.1",
+    "@types/pg": "8.23.1",
+    "prisma": "6.19.3"
+  }
+}
