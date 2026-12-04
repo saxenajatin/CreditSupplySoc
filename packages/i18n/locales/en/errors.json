@@ -161,5 +161,10 @@
   "CUSTOMER_DOCUMENT_NOT_AVAILABLE": "This document is not available for the account yet.",
   "SERVICE_REQUEST_NOT_OPEN": "This request is already closed.",
   "SERVICE_REQUEST_ACCOUNT_INVALID": "This request cannot be made for the selected account.",
-  "SERVICE_REQUEST_DUPLICATE": "You already have an open request {{requestNo}} of this kind for this account."
+  "SERVICE_REQUEST_DUPLICATE": "You already have an open request {{requestNo}} of this kind for this account.",
+  "REPORT_NOT_FOUND": "This report does not exist or has been retired.",
+  "REPORT_FILTER_REQUIRED": "Choose the {{filter}} for this report.",
+  "REPORT_TOO_LARGE": "The report has more than {{max}} rows. Choose a shorter period or one branch.",
+  "REPORT_TEMPLATE_EXISTS": "A report template with code {{code}} already exists.",
+  "REPORT_TEMPLATE_UNKNOWN_CODE": "There is no account group or account with code {{code}}."
 }

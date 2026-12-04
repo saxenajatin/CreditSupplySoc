@@ -7,10 +7,17 @@ import type { AccessTokenClaims } from './auth.guard';
  * and a forged or expired token, is counted against the client IP. The token signature is checked here, so a made-up
  * token cannot be used to open fresh buckets.
  */
+/** The parts of the HTTP request the tracker reads. */
+interface TrackedRequest {
+  headers?: { authorization?: string };
+  ip?: string;
+  socket?: { remoteAddress?: string };
+}
+
 export function throttleTracker(secret: string) {
   const jwt = new JwtService({ secret, verifyOptions: { algorithms: ['HS256'] } });
-  return (req: Record<string, any>): string => {
-    const header: string = req.headers?.authorization ?? '';
+  return (req: TrackedRequest): string => {
+    const header = req.headers?.authorization ?? '';
     if (header.startsWith('Bearer ')) {
       try {
         const claims = jwt.verify<AccessTokenClaims>(header.slice(7));

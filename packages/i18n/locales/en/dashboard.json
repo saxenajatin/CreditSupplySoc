@@ -13,11 +13,19 @@
   "membersByStatus": "Members by status",
   "admissionsTrend": "Admissions — last 12 months",
   "asOf": "As of {{date}}",
-  "laterPhases": "Collection figures appear here once that module is set up.",
   "savingsDeposits": "Savings deposits",
   "rdDeposits": "Recurring deposits",
   "fdDeposits": "Fixed deposits",
   "fdMaturingSoon": "{{count}} maturing in 30 days",
   "loansOutstanding": "Loans outstanding",
-  "loansOverdue": "{{count}} overdue · {{amount}}"
+  "loansOverdue": "{{count}} overdue · {{amount}}",
+  "collectionsToday": "Collections today",
+  "collectionsThisMonth": "Collections this month",
+  "collectionsPending": "{{count}} awaiting verification",
+  "depositsByBranch": "Deposits by branch",
+  "loansByBranch": "Loans outstanding and overdue by branch",
+  "collectionsByBranch": "Collections this month by branch",
+  "branchComparison": "Branch comparison",
+  "overdue": "Overdue",
+  "members": "Members"
 }

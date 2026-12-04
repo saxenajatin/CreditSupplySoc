@@ -32,7 +32,7 @@ export class DashboardController {
     const monthStart = `${today.slice(0, 7)}-01`;
     const branchSql = branchIds ? Prisma.sql`AND branch_id = ANY(${branchIds}::uuid[])` : Prisma.empty;
 
-    const [byStatus, byBranch, newThisMonth, ledger, trend, pendingApprovals, fdMaturingSoon, loansOverdue] = await Promise.all([
+    const [byStatus, byBranch, newThisMonth, ledger, trend, pendingApprovals, fdMaturingSoon, loansOverdue, collections, overdueByBranch] = await Promise.all([
       this.prisma.$queryRaw<{ status: string; count: bigint }[]>`
         SELECT status::text, count(*) FROM cssl_members WHERE true ${branchSql} GROUP BY status`,
       this.prisma.$queryRaw<{ branch_id: string; code: string; name: string; name_gu: string | null; members: bigint; active: bigint }[]>`
@@ -83,7 +83,27 @@ export class DashboardController {
         _count: { _all: true },
         _sum: { overdue_principal: true, overdue_interest: true },
       }),
+      // Field collections (posted or awaiting verification; rejected ones are left out).
+      this.prisma.$queryRaw<{ branch_id: string; today: Prisma.Decimal; month: Prisma.Decimal; pending: bigint }[]>`
+        SELECT branch_id,
+               COALESCE(SUM(amount + late_fee) FILTER (WHERE value_date = ${today}::date), 0) AS today,
+               COALESCE(SUM(amount + late_fee), 0) AS month,
+               count(*) FILTER (WHERE status = 'PENDING_VERIFICATION') AS pending
+          FROM cssl_agent_collections
+         WHERE status <> 'REJECTED' AND value_date BETWEEN ${monthStart}::date AND ${today}::date ${branchSql}
+         GROUP BY branch_id`,
+      this.prisma.loanAccount.groupBy({
+        by: ['branch_id'],
+        where: { status: 'ACTIVE', dpd: { gt: 0 }, ...(branchIds ? { branch_id: { in: branchIds } } : {}) },
+        _sum: { overdue_principal: true, overdue_interest: true },
+      }),
     ]);
+    const collected = (k: 'today' | 'month', branchId?: string) =>
+      collections.filter((c) => !branchId || c.branch_id === branchId).reduce((s, c) => s.plus(c[k]), new Prisma.Decimal(0)).toFixed(2);
+    const overdueOf = (branchId: string) => {
+      const o = overdueByBranch.find((x) => x.branch_id === branchId);
+      return new Prisma.Decimal(o?._sum.overdue_principal ?? 0).plus(o?._sum.overdue_interest ?? 0).toFixed(2);
+    };
 
     const sum = (kind: string, branchId?: string) =>
       ledger
@@ -108,6 +128,9 @@ export class DashboardController {
       loansOutstanding: sum('LOAN').toFixed(2),
       loansOverdueCount: loansOverdue._count._all,
       loansOverdueAmount: new Prisma.Decimal(loansOverdue._sum.overdue_principal ?? 0).plus(loansOverdue._sum.overdue_interest ?? 0).toFixed(2),
+      collectionsToday: collected('today'),
+      collectionsThisMonth: collected('month'),
+      collectionsPending: collections.reduce((n, c) => n + Number(c.pending), 0),
       cashInHand: sum('CASH').toFixed(2),
       bankBalance: sum('BANK').toFixed(2),
       membersByStatus: statusCounts,
@@ -123,6 +146,8 @@ export class DashboardController {
         rdDeposits: sum('RD', b.branch_id).negated().toFixed(2),
         fdDeposits: sum('FD', b.branch_id).negated().toFixed(2),
         loansOutstanding: sum('LOAN', b.branch_id).toFixed(2),
+        loansOverdue: overdueOf(b.branch_id),
+        collectionsThisMonth: collected('month', b.branch_id),
       })),
       admissionsTrend: trend.map((t) => ({ month: t.month, count: Number(t.count) })),
     };

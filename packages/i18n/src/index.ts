@@ -19,6 +19,7 @@ import enUsers from '../locales/en/users.json';
 import enValidation from '../locales/en/validation.json';
 import enServiceRequests from '../locales/en/serviceRequests.json';
 import enCustomer from '../locales/en/customer.json';
+import enReports from '../locales/en/reports.json';
 import guAccounting from '../locales/gu/accounting.json';
 import guApprovals from '../locales/gu/approvals.json';
 import guAuth from '../locales/gu/auth.json';
@@ -39,6 +40,7 @@ import guUsers from '../locales/gu/users.json';
 import guValidation from '../locales/gu/validation.json';
 import guServiceRequests from '../locales/gu/serviceRequests.json';
 import guCustomer from '../locales/gu/customer.json';
+import guReports from '../locales/gu/reports.json';
 
 export * from './digits';
 export * from './format';
@@ -49,7 +51,7 @@ export const DEFAULT_LANGUAGE = 'en';
 
 export const NAMESPACES = [
   'common', 'auth', 'nav', 'dashboard', 'settings', 'users', 'approvals', 'accounting', 'members', 'errors', 'validation',
-  'documents', 'terms', 'savings', 'rd', 'fd', 'loans', 'agents', 'mobile', 'serviceRequests', 'customer',
+  'documents', 'terms', 'savings', 'rd', 'fd', 'loans', 'agents', 'mobile', 'serviceRequests', 'customer', 'reports',
 ] as const;
 export type Namespace = (typeof NAMESPACES)[number];
 
@@ -66,12 +68,12 @@ export const resources = {
     common: enCommon, auth: enAuth, nav: enNav, dashboard: enDashboard, settings: enSettings, users: enUsers,
     approvals: enApprovals, accounting: enAccounting, members: enMembers, errors: enErrors, validation: enValidation,
     documents: enDocuments, terms: terms.en, savings: enSavings, rd: enRd, fd: enFd, loans: enLoans, agents: enAgents, mobile: enMobile,
-    serviceRequests: enServiceRequests, customer: enCustomer,
+    serviceRequests: enServiceRequests, customer: enCustomer, reports: enReports,
   },
   gu: {
     common: guCommon, auth: guAuth, nav: guNav, dashboard: guDashboard, settings: guSettings, users: guUsers,
     approvals: guApprovals, accounting: guAccounting, members: guMembers, errors: guErrors, validation: guValidation,
     documents: guDocuments, terms: terms.gu, savings: guSavings, rd: guRd, fd: guFd, loans: guLoans, agents: guAgents, mobile: guMobile,
-    serviceRequests: guServiceRequests, customer: guCustomer,
+    serviceRequests: guServiceRequests, customer: guCustomer, reports: guReports,
   },
 };

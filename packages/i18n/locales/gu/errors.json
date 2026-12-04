@@ -161,5 +161,10 @@
   "CUSTOMER_DOCUMENT_NOT_AVAILABLE": "આ ખાતા માટે આ દસ્તાવેજ હજી ઉપલબ્ધ નથી.",
   "SERVICE_REQUEST_NOT_OPEN": "આ વિનંતી પહેલેથી બંધ છે.",
   "SERVICE_REQUEST_ACCOUNT_INVALID": "પસંદ કરેલા ખાતા માટે આ વિનંતી કરી શકાતી નથી.",
-  "SERVICE_REQUEST_DUPLICATE": "આ ખાતા માટે આ પ્રકારની તમારી વિનંતી {{requestNo}} પહેલેથી ખુલ્લી છે."
+  "SERVICE_REQUEST_DUPLICATE": "આ ખાતા માટે આ પ્રકારની તમારી વિનંતી {{requestNo}} પહેલેથી ખુલ્લી છે.",
+  "REPORT_NOT_FOUND": "આ રિપોર્ટ અસ્તિત્વમાં નથી અથવા બંધ કરવામાં આવ્યો છે.",
+  "REPORT_FILTER_REQUIRED": "આ રિપોર્ટ માટે {{filter}} પસંદ કરો.",
+  "REPORT_TOO_LARGE": "રિપોર્ટમાં {{max}} થી વધુ લાઇન છે. ટૂંકો સમયગાળો અથવા એક શાખા પસંદ કરો.",
+  "REPORT_TEMPLATE_EXISTS": "કોડ {{code}} વાળો રિપોર્ટ નમૂનો પહેલેથી છે.",
+  "REPORT_TEMPLATE_UNKNOWN_CODE": "કોડ {{code}} વાળું કોઈ ખાતા જૂથ કે ખાતું નથી."
 }

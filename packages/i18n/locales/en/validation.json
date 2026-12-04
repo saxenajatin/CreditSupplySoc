@@ -62,5 +62,8 @@
   "serviceRequestNoAccount": "This kind of request is not about an account.",
   "serviceRequestNotClosable": "A loan closes when it is repaid; it cannot be closed by request.",
   "serviceRequestNoPeriod": "A period can only be given for a statement copy.",
-  "inUse": "Already in use. Choose a different value."
+  "inUse": "Already in use. Choose a different value.",
+  "reportLineSource": "Name at least one account group or account (a total line: at least one earlier line).",
+  "reportHeadingAmounts": "A heading line has no accounts or totals.",
+  "reportTotalOrder": "A total line can only add up lines above it."
 }

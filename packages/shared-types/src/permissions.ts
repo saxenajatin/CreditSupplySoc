@@ -104,6 +104,8 @@ export const PERMISSIONS = [
   p('agents.settle', true, true),
   p('agents.commission.manage', true, true),
   p('reports.view', false),
+  /** Configurable report templates (Phase 17): layouts that add up ledger balances. */
+  p('reports.templates.manage', true),
   /** Requests raised by members in the customer app (Phase 15): support, complaints, account closure, statement copies. */
   p('serviceRequests.view', false),
   p('serviceRequests.manage', true),
@@ -156,7 +158,7 @@ export const DEFAULT_ROLE_GRANTS: Record<RoleCode, { readOnly: boolean; grants: 
         'savings.schemes.manage', 'savings.open', 'savings.approve', 'savings.deposit', 'savings.withdraw', 'savings.freeze',
         'savings.close', 'savings.interest.run', 'rd.schemes.manage', 'rd.open', 'rd.approve', 'rd.collect', 'rd.close',
         'rd.agents.assign', 'rd.status.run', 'fd.schemes.manage', 'fd.open', 'fd.approve', 'fd.interest.pay', 'fd.close', 'fd.run',
-        'fd.tds.manage', 'loans.products.manage', 'loans.apply', 'loans.documents.verify', 'loans.assess', 'loans.sanction',
+        'fd.tds.manage', 'reports.templates.manage', 'loans.products.manage', 'loans.apply', 'loans.documents.verify', 'loans.assess', 'loans.sanction',
         'loans.disburse', 'loans.repay', 'loans.foreclose', 'loans.charges.manage', 'loans.run', 'agents.manage',
         'agents.attendance.manage', 'agents.collect', 'agents.collections.verify', 'agents.settle', 'agents.commission.manage',
         'serviceRequests.manage']),
@@ -190,7 +192,7 @@ export const DEFAULT_ROLE_GRANTS: Record<RoleCode, { readOnly: boolean; grants: 
         'accounting.bankReconciliation.manage', 'accounting.dayClose.manage',
         'members.shares.manage', 'savings.view', 'savings.schemes.manage', 'savings.interest.run', 'rd.view', 'rd.schemes.manage',
         'rd.status.run', 'fd.view', 'fd.schemes.manage', 'fd.run', 'fd.tds.manage', 'loans.view', 'loans.products.manage', 'loans.run',
-        'agents.view', 'agents.collections.verify', 'agents.settle', 'agents.commission.manage']),
+        'agents.view', 'agents.collections.verify', 'agents.settle', 'agents.commission.manage', 'reports.templates.manage']),
       { code: 'approvals.decide', approvalLevel: 1 },
     ],
   },

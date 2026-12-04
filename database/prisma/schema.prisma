@@ -2639,3 +2639,27 @@ model ServiceRequestMessage {
   @@index([request_id, created_at], map: "cssl_idx_service_request_messages_request_created")
   @@map("cssl_service_request_messages")
 }
+
+// ═══ Phase 17: reports ═══════════════════════════════════════════════════════
+
+/// A configurable report template (subject to review by the society's auditor and legal advisor): lines that add up
+/// ledger balances of account groups and accounts. `basis` BALANCE = balances as of a date, MOVEMENT = a period's movement.
+/// Every edit bumps `version`; the audit log keeps the before/after.
+model ReportTemplate {
+  id          String       @id(map: "cssl_pk_report_templates") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code        String       @db.VarChar(30)
+  name        String       @db.VarChar(150)
+  name_gu     String?      @db.VarChar(150)
+  description String?      @db.Text
+  basis       String       @db.VarChar(10)
+  lines       Json
+  status      RecordStatus @default(ACTIVE)
+  version     Int          @default(1)
+  created_at  DateTime     @default(now()) @db.Timestamptz(6)
+  created_by  String?      @db.Uuid
+  updated_at  DateTime     @default(now()) @updatedAt @db.Timestamptz(6)
+  updated_by  String?      @db.Uuid
+
+  @@unique([code], map: "cssl_uq_report_templates_code")
+  @@map("cssl_report_templates")
+}

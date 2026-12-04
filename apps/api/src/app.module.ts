@@ -59,6 +59,10 @@ import { AgentsController, PublicReceiptsController } from './modules/agents/age
 import { CustomerService } from './modules/customer/customer.service';
 import { ServiceRequestsService } from './modules/customer/service-requests.service';
 import { CustomerController, ServiceRequestsController } from './modules/customer/customer.controller';
+import { ReportsService } from './modules/reports/reports.service';
+import { ReportExportService } from './modules/reports/report-export.service';
+import { ReportTemplatesService } from './modules/reports/report-templates.service';
+import { ReportsController } from './modules/reports/reports.controller';
 
 @Global()
 @Module({})
@@ -95,11 +99,13 @@ export class AppModule implements NestModule {
         HealthController, AuthController, SocietyController, UsersController, ApprovalsController, AccountingController,
         FilesController, MembersController, SavingsController, RdController, FdController, LoansController, DashboardController,
         AgentsController, PublicReceiptsController, BooksController, CustomerController, ServiceRequestsController,
+        ReportsController,
       ],
       providers: [
         SocietyService, UsersService, AccountingService, MembersService, SavingsService, RdService, FdService, LoanServicingService, LoansService,
         AgentAllocationService, AgentsService, CollectionsService, CustomerService, ServiceRequestsService,
         ManualVouchersService, BooksService, DayCloseService, BankReconciliationService, YearEndService,
+        ReportsService, ReportExportService, ReportTemplatesService,
         { provide: APP_PIPE, useClass: ZodValidationPipe },
         { provide: APP_FILTER, useClass: AllExceptionsFilter },
         { provide: APP_GUARD, useClass: ThrottlerGuard },

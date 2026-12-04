@@ -9,3 +9,4 @@ export * from './loans';
 export * from './agents';
 export * from './accounting';
 export * from './customer';
+export * from './reports';

@@ -13,11 +13,19 @@
   "membersByStatus": "સ્થિતિ મુજબ સભ્યો",
   "admissionsTrend": "પ્રવેશ — છેલ્લા 12 મહિના",
   "asOf": "તા. {{date}} મુજબ",
-  "laterPhases": "વસૂલાતના આંકડા તે મોડ્યુલ શરૂ થયા પછી અહીં દેખાશે.",
   "savingsDeposits": "બચત થાપણો",
   "rdDeposits": "રિકરિંગ ડિપોઝિટ",
   "fdDeposits": "ફિક્સ્ડ ડિપોઝિટ",
   "fdMaturingSoon": "30 દિવસમાં {{count}} પાકશે",
   "loansOutstanding": "બાકી લોન",
-  "loansOverdue": "{{count}} મુદત વીતી · {{amount}}"
+  "loansOverdue": "{{count}} મુદત વીતી · {{amount}}",
+  "collectionsToday": "આજની વસૂલાત",
+  "collectionsThisMonth": "આ મહિનાની વસૂલાત",
+  "collectionsPending": "{{count}} ચકાસણી બાકી",
+  "depositsByBranch": "શાખા મુજબ થાપણો",
+  "loansByBranch": "શાખા મુજબ બાકી અને મુદતવીતી લોન",
+  "collectionsByBranch": "શાખા મુજબ આ મહિનાની વસૂલાત",
+  "branchComparison": "શાખા સરખામણી",
+  "overdue": "મુદતવીતી",
+  "members": "સભાસદો"
 }

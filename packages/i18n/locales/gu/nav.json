@@ -63,5 +63,7 @@
   "statements": "નાણાકીય પત્રકો",
   "bankReconciliation": "બેંક મેળવણું",
   "dayClose": "દૈનિક બંધ",
-  "serviceRequests": "સેવા વિનંતીઓ"
+  "serviceRequests": "સેવા વિનંતીઓ",
+  "reports": "રિપોર્ટ",
+  "reportTemplates": "રિપોર્ટ નમૂના"
 }

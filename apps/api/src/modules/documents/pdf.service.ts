@@ -62,7 +62,7 @@ export class PdfService implements OnModuleDestroy {
    */
   async render(
     html: string,
-    opts: { landscape?: boolean; format?: 'A4' | 'A5'; width?: string; height?: string; rollWidthMm?: number } = {},
+    opts: { landscape?: boolean; format?: 'A4' | 'A5'; width?: string; height?: string; rollWidthMm?: number; pageNumbers?: boolean } = {},
   ): Promise<Buffer> {
     const browser = await this.getBrowser();
     const context = await browser.newContext({ javaScriptEnabled: false });
@@ -92,6 +92,10 @@ export class PdfService implements OnModuleDestroy {
         height,
         landscape: opts.landscape,
         printBackground: true,
+        // "n / total" at the foot of each page: digits only, so it needs no language.
+        displayHeaderFooter: !!opts.pageNumbers && !width,
+        headerTemplate: '<span></span>',
+        footerTemplate: '<div style="width:100%;font-size:8px;color:#666;text-align:center"><span class="pageNumber"></span> / <span class="totalPages"></span></div>',
         margin: width ? { top: '0', bottom: '0', left: '0', right: '0' } : { top: '14mm', bottom: '14mm', left: '12mm', right: '12mm' },
       });
       return Buffer.from(pdf);

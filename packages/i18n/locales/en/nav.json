@@ -63,5 +63,7 @@
   "statements": "Financial statements",
   "bankReconciliation": "Bank reconciliation",
   "dayClose": "Day close",
-  "serviceRequests": "Service requests"
+  "serviceRequests": "Service requests",
+  "reports": "Reports",
+  "reportTemplates": "Report templates"
 }

@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import clsx from 'clsx';
 import {
-  ArrowLeftRight, Book, ChartColumn, Lock, PenLine, BadgePercent, Banknote, Bell, Bike, BookOpen, Building2, CalendarCheck, CalendarDays, MapPin, Scale, Wallet, CalendarClock, CheckSquare, ClipboardList, FileClock, FilePlus, HandCoins, Hash, Landmark, Languages,
+  ArrowLeftRight, Book, ChartColumn, FileSpreadsheet, LayoutTemplate, Lock, PenLine, BadgePercent, Banknote, Bell, Bike, BookOpen, Building2, CalendarCheck, CalendarDays, MapPin, Scale, Wallet, CalendarClock, CheckSquare, ClipboardList, FileClock, FilePlus, HandCoins, Hash, Landmark, Languages,
   LayoutDashboard, ListTree, LogOut, Menu, MessageSquare, Percent, PiggyBank, RefreshCw, Repeat, ScrollText, Settings2, Shield, SlidersHorizontal, User, UserPlus, Users, Vault, X,
 } from 'lucide-react';
 import { api } from '../lib/api';
@@ -108,6 +108,13 @@ function useNav(): { title: string; items: NavItem[] }[] {
       ],
     },
     {
+      title: t('nav:reports'),
+      items: [
+        { to: '/reports', label: t('nav:reports'), icon: <FileSpreadsheet className={ic} />, permission: 'reports.view' },
+        { to: '/reports/templates', label: t('nav:reportTemplates'), icon: <LayoutTemplate className={ic} />, permission: 'accounting.books.view' },
+      ],
+    },
+    {
       title: t('nav:administration'),
       items: [
         { to: '/admin/society', label: t('nav:society'), icon: <Building2 className={ic} />, permission: 'society.view' },
@@ -144,7 +151,7 @@ function Sidebar() {
   return (
     <>
       {sidebarOpen && <div className="fixed inset-0 z-30 bg-slate-900/40 lg:hidden" onClick={() => toggleSidebar(false)} />}
-      <aside className={clsx('fixed inset-y-0 left-0 z-40 flex w-64 flex-col bg-brand-900 text-slate-100 transition-transform lg:static lg:translate-x-0', sidebarOpen ? 'translate-x-0' : '-translate-x-full')}>
+      <aside className={clsx('no-print fixed inset-y-0 left-0 z-40 flex w-64 flex-col bg-brand-900 text-slate-100 transition-transform lg:static lg:translate-x-0', sidebarOpen ? 'translate-x-0' : '-translate-x-full')}>
         <div className="flex items-center gap-2 border-b border-white/10 px-4 py-4">
           {data?.society?.logoFileId && <AuthImage fileId={data.society.logoFileId} alt="" className="h-8 w-8 rounded bg-white object-contain" />}
           <div className="min-w-0 flex-1">
@@ -256,11 +263,11 @@ function Topbar() {
 
 export function AppShell() {
   return (
-    <div className="flex h-screen overflow-hidden bg-slate-50">
+    <div className="flex h-screen overflow-hidden bg-slate-50 print:block print:h-auto print:overflow-visible print:bg-white">
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar />
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6">
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6 print:overflow-visible print:p-0">
           <Outlet />
         </main>
       </div>

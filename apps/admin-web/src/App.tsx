@@ -66,6 +66,8 @@ import { CommissionsPage } from './pages/agents/CommissionsPage';
 import { AttendancePage } from './pages/agents/AttendancePage';
 import { AgentReportsPage } from './pages/agents/AgentReportsPage';
 import { ReceiptVerifyPage } from './pages/agents/ReceiptVerifyPage';
+import { ReportsPage } from './pages/reports/ReportsPage';
+import { ReportTemplatesPage } from './pages/reports/ReportTemplatesPage';
 
 /**
  * Shows the page only with the permission. Without it the home page forwards to the first page the role may open
@@ -198,6 +200,8 @@ export function App() {
           <Route path="accounting/manual-vouchers/:id" element={<Guard permission="accounting.vouchers.view"><ManualVoucherDetailPage /></Guard>} />
           <Route path="accounting/books" element={<Guard permission="accounting.books.view"><BooksPage /></Guard>} />
           <Route path="accounting/statements" element={<Guard permission="accounting.books.view"><StatementsPage /></Guard>} />
+          <Route path="reports" element={<Guard permission="reports.view"><ReportsPage /></Guard>} />
+          <Route path="reports/templates" element={<Guard permission="accounting.books.view"><ReportTemplatesPage /></Guard>} />
           <Route path="accounting/bank-reconciliation" element={<Guard permission="accounting.books.view"><BankReconciliationPage /></Guard>} />
           <Route path="accounting/day-close" element={<Guard permission="accounting.books.view"><DayClosePage /></Guard>} />
           <Route path="admin/society" element={<Guard permission="society.view"><SocietyProfilePage /></Guard>} />
