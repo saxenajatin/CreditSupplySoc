@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Browser } from 'playwright-core';
+import type { Browser, LaunchOptions } from 'playwright-core';
 import { ENV, Env } from '../../config/env';
 
 function fontFace(family: string, pkg: string, file: string, weight: number) {
@@ -41,19 +41,31 @@ export class PdfService implements OnModuleDestroy {
   private async getBrowser(): Promise<Browser> {
     if (!this.browser) {
       const { chromium } = await import('playwright-core');
-      this.browser = chromium
-        .launch({
-          headless: true,
-          channel: this.env.PDF_BROWSER_PATH ? undefined : (this.env.PDF_BROWSER_CHANNEL ?? (process.platform === 'win32' ? 'msedge' : 'chromium')),
-          executablePath: this.env.PDF_BROWSER_PATH,
-          args: ['--no-sandbox', '--disable-dev-shm-usage'],
-        })
+      this.browser = this.launchOptions()
+        .then((opts) => chromium.launch(opts))
         .catch((e) => {
           this.browser = null;
           throw e;
         });
     }
     return this.browser;
+  }
+
+  /**
+   * Serverless hosts (Vercel, AWS Lambda) have no system browser: use the Lambda-ready Chromium build that ships in
+   * @sparticuz/chromium. Elsewhere use PDF_BROWSER_PATH, or a browser channel (Edge on Windows, Chromium on Linux).
+   */
+  private async launchOptions(): Promise<LaunchOptions> {
+    if (!this.env.PDF_BROWSER_PATH && (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME)) {
+      const sparticuz = (await import('@sparticuz/chromium')).default;
+      return { headless: true, executablePath: await sparticuz.executablePath(), args: sparticuz.args };
+    }
+    return {
+      headless: true,
+      channel: this.env.PDF_BROWSER_PATH ? undefined : (this.env.PDF_BROWSER_CHANNEL ?? (process.platform === 'win32' ? 'msedge' : 'chromium')),
+      executablePath: this.env.PDF_BROWSER_PATH,
+      args: ['--no-sandbox', '--disable-dev-shm-usage'],
+    };
   }
 
   /**

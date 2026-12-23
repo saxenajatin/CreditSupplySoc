@@ -4,6 +4,11 @@ import { z } from 'zod';
 const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    /**
+     * staging: a hosted test deployment (e.g. Vercel preview) built and run as production, but allowed the fixed
+     * test OTP and ephemeral local storage. Never set it where real member data lives.
+     */
+    DEPLOY_STAGE: z.enum(['production', 'staging']).default('production'),
     PORT: z.coerce.number().int().default(3000),
     API_PUBLIC_URL: z.string().url().default('http://localhost:3000'),
     DATABASE_URL: z.string().min(1),
@@ -39,13 +44,14 @@ const envSchema = z
     if (v.STORAGE_DRIVER === 's3' && (!v.S3_BUCKET || !v.S3_ACCESS_KEY_ID || !v.S3_SECRET_ACCESS_KEY)) {
       ctx.addIssue({ code: 'custom', message: 'S3_BUCKET, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY are required for STORAGE_DRIVER=s3' });
     }
-    if (v.NODE_ENV === 'production' && (v.OTP_PROVIDER === 'log' || v.OTP_PROVIDER === 'fixed')) {
+    const strictProduction = v.NODE_ENV === 'production' && v.DEPLOY_STAGE !== 'staging';
+    if (strictProduction && (v.OTP_PROVIDER === 'log' || v.OTP_PROVIDER === 'fixed')) {
       ctx.addIssue({ code: 'custom', message: `OTP_PROVIDER=${v.OTP_PROVIDER} is not allowed in production` });
     }
     if (v.OTP_PROVIDER === 'fixed' && !v.OTP_FIXED_CODE) {
       ctx.addIssue({ code: 'custom', message: 'OTP_PROVIDER=fixed needs OTP_FIXED_CODE (4 to 6 digits)' });
     }
-    if (v.NODE_ENV === 'production' && v.STORAGE_DRIVER === 'local') {
+    if (strictProduction && v.STORAGE_DRIVER === 'local') {
       ctx.addIssue({ code: 'custom', message: 'STORAGE_DRIVER=local is not allowed in production; use s3' });
     }
   });
