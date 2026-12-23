@@ -22,6 +22,7 @@ import { AuditService } from '../audit/audit.service';
 import { SettingsService } from '../settings/settings.service';
 import { SocietyClock } from '../society/society-clock.service';
 import { AgentAllocationService } from './agent-allocation.service';
+import { nextUncoveredInstallment } from '../loans/next-due';
 
 type Db = Tx | PrismaService;
 const money = (v: { toFixed(n: number): string }) => v.toFixed(2);
@@ -43,6 +44,14 @@ export interface AccountInfo {
   productGu: string | null;
   /** RD installment or loan EMI; null for savings. */
   installmentAmount: string | null;
+}
+
+/** Amount due on an RD or loan account today (overdue installments) and the next installment after today. */
+export interface AccountDue {
+  dueAmount: string;
+  dueCount: number;
+  nextDueDate: string | null;
+  nextDueAmount: string | null;
 }
 
 /**
@@ -136,7 +145,7 @@ export class AgentsService {
   // ── Areas ─────────────────────────────────────────────────────────────────
   async areas(p: Principal, branchId?: string | null) {
     const rows = await this.prisma.agentArea.findMany({
-      where: { ...this.access.branchFilter(p, 'agents.view'), ...(branchId ? { branch_id: branchId } : {}) },
+      where: { ...this.access.branchWhere(p, 'agents.view', branchId) },
       orderBy: [{ branch_id: 'asc' }, { code: 'asc' }],
       include: { _count: { select: { agents: true } } },
     });
@@ -217,8 +226,7 @@ export class AgentsService {
 
   async list(p: Principal, q: AgentListQuery) {
     const where: Prisma.AgentWhereInput = {
-      ...this.access.branchFilter(p, 'agents.view'),
-      ...(q.branchId ? { branch_id: q.branchId } : {}),
+      ...this.access.branchWhere(p, 'agents.view', q.branchId),
       ...(q.areaId ? { area_id: q.areaId } : {}),
       ...(q.status ? { status: q.status as 'ACTIVE' | 'INACTIVE' } : {}),
       ...(q.q
@@ -432,7 +440,7 @@ export class AgentsService {
     const month = q.month ?? (await this.clock.today()).slice(0, 7);
     const { start, end } = monthRange(month);
     const agents = await this.prisma.agent.findMany({
-      where: { ...this.access.branchFilter(p, 'agents.view'), ...(q.branchId ? { branch_id: q.branchId } : {}), ...(q.agentId ? { id: q.agentId } : {}) },
+      where: { ...this.access.branchWhere(p, 'agents.view', q.branchId), ...(q.agentId ? { id: q.agentId } : {}) },
       include: { user: { select: { full_name: true, full_name_gu: true } }, targets: { where: { period_start: toDbDate(start) } } },
       orderBy: { agent_code: 'asc' },
     });
@@ -467,7 +475,7 @@ export class AgentsService {
   async attendanceRegister(p: Principal, date: string | null | undefined, branchId: string | null | undefined) {
     const day = date ?? (await this.clock.today());
     const agents = await this.prisma.agent.findMany({
-      where: { ...this.access.branchFilter(p, 'agents.view'), ...(branchId ? { branch_id: branchId } : {}), status: 'ACTIVE' },
+      where: { ...this.access.branchWhere(p, 'agents.view', branchId), status: 'ACTIVE' },
       include: { user: { select: { full_name: true, full_name_gu: true } }, attendance: { where: { attendance_date: toDbDate(day) } } },
       orderBy: { agent_code: 'asc' },
     });
@@ -555,11 +563,20 @@ export class AgentsService {
     const agent = await this.ownAgent(p);
     const rows = await this.allocationList(p, agent.id, false);
     const today = await this.clock.today();
-    const ids = (t: AgentAccountType) => rows.filter((r) => r.account_type === t).map((r) => r.account_id);
-    const due = new Map<string, { dueAmount: string; dueCount: number; nextDueDate: string | null; nextDueAmount: string | null }>();
+    const due = await this.accountDues(this.prisma, rows.map((r) => ({ type: r.account_type, id: r.account_id })), today);
+    return rows.map((r) => ({ ...r, due: due.get(r.account_id) ?? null }));
+  }
+
+  /**
+   * What is due on RD and loan accounts on `today` (overdue installments plus the next one), used by the agent app and
+   * the branch counter. Savings accounts have no dues and are not in the map.
+   */
+  async accountDues(db: Db, items: { type: AgentAccountType; id: string }[], today: string): Promise<Map<string, AccountDue>> {
+    const ids = (t: AgentAccountType) => items.filter((i) => i.type === t).map((i) => i.id);
+    const due = new Map<string, AccountDue>();
     const rdIds = ids('RD');
     if (rdIds.length) {
-      const rd = await this.prisma.$queryRaw<{ account_id: string; due_amount: string; due_count: number; next_due: Date | null; next_amount: string | null }[]>`
+      const rd = await db.$queryRaw<{ account_id: string; due_amount: string; due_count: number; next_due: Date | null; next_amount: string | null }[]>`
         SELECT i.account_id,
                COALESCE(SUM(i.amount - i.paid_amount) FILTER (WHERE i.due_date <= ${today}::date), 0)::text AS due_amount,
                (COUNT(*) FILTER (WHERE i.due_date <= ${today}::date))::int AS due_count,
@@ -574,7 +591,7 @@ export class AgentsService {
     if (loanIds.length) {
       // Upcoming installments in order, with the advance already paid: EMIs paid ahead sit in the advance balance and are
       // applied on their due dates, so the next amount to collect is the first one the advance does not cover in full.
-      const ln = await this.prisma.$queryRaw<{ account_id: string; due_amount: string; due_count: number; advance: string; upcoming: { d: string; a: string }[] | null }[]>`
+      const ln = await db.$queryRaw<{ account_id: string; due_amount: string; due_count: number; advance: string; upcoming: { d: string; a: string }[] | null }[]>`
         SELECT i.account_id,
                COALESCE(SUM(i.amount - i.principal_paid - i.interest_paid) FILTER (WHERE i.due_date <= ${today}::date), 0)::text AS due_amount,
                (COUNT(*) FILTER (WHERE i.due_date <= ${today}::date))::int AS due_count,
@@ -586,20 +603,10 @@ export class AgentsService {
          WHERE i.account_id = ANY(${loanIds}::uuid[]) AND i.settled_date IS NULL
          GROUP BY i.account_id`;
       for (const r of ln) {
-        let advance = dec(r.advance);
-        let next: { date: string; amount: Decimal } | null = null;
-        for (const u of r.upcoming ?? []) {
-          const amount = dec(u.a);
-          if (advance.gte(amount)) {
-            advance = advance.minus(amount);
-            continue;
-          }
-          next = { date: u.d, amount: amount.minus(advance) };
-          break;
-        }
-        due.set(r.account_id, { dueAmount: money(dec(r.due_amount)), dueCount: r.due_count, nextDueDate: next?.date ?? null, nextDueAmount: next ? money(next.amount) : null });
+        const next = nextUncoveredInstallment((r.upcoming ?? []).map((u) => ({ dueDate: u.d, unpaid: dec(u.a) })), dec(r.advance));
+        due.set(r.account_id, { dueAmount: money(dec(r.due_amount)), dueCount: r.due_count, nextDueDate: next?.dueDate ?? null, nextDueAmount: next ? money(next.amount) : null });
       }
     }
-    return rows.map((r) => ({ ...r, due: due.get(r.account_id) ?? null }));
+    return due;
   }
 }

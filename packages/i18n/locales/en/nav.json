@@ -1,8 +1,11 @@
 {
   "dashboard": "$t(terms:dashboard)",
   "members": "$t(terms:members)",
+  "counter": "Branch counter",
+  "counterCollection": "Collect payment",
+  "counterReceipts": "Counter receipts",
   "memberList": "Member register",
-  "newMember": "$t(terms:memberRegistration)",
+  "newMember": "Member registration",
   "expiringDocuments": "Expiring KYC documents",
   "approvals": "$t(terms:approvals)",
   "accounting": "Accounting",

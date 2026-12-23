@@ -17,6 +17,7 @@ import { Principal } from '../rbac/principal';
 import { AccessService } from '../rbac/access.service';
 import { ApprovalsService } from '../approvals/approvals.service';
 import { AuditService } from '../audit/audit.service';
+import { StorageService } from '../files/storage.service';
 import { SettingsService } from '../settings/settings.service';
 import { SocietyClock } from '../society/society-clock.service';
 import { PostingService, PaymentModeInput } from '../accounting/posting.service';
@@ -78,6 +79,7 @@ export class MembersService implements OnModuleInit {
     private readonly clock: SocietyClock,
     private readonly posting: PostingService,
     private readonly crypto: FieldCrypto,
+    private readonly storage: StorageService,
   ) {}
 
   onModuleInit() {
@@ -87,7 +89,7 @@ export class MembersService implements OnModuleInit {
         const p = req.payload as unknown as AdmissionPayload;
         await tx.member.update({ where: { id: p.memberId }, data: { status: 'REJECTED', approval_state: 'REJECTED', updated_by: checkerId } });
         await tx.memberStatusHistory.create({
-          data: { member_id: p.memberId, from_status: 'PENDING_APPROVAL', to_status: 'REJECTED', effective_date: toDbDate(await this.clock.today()), approval_id: req.id, changed_by: checkerId, reason: 'Application rejected' },
+          data: { member_id: p.memberId, from_status: 'PENDING_APPROVAL', to_status: 'REJECTED', effective_date: toDbDate(await this.clock.today()), approval_id: req.id, changed_by: checkerId, reason: 'SYS:APPLICATION_REJECTED' },
         });
       },
     });
@@ -124,8 +126,7 @@ export class MembersService implements OnModuleInit {
   async list(p: Principal, q: { page: number; pageSize: number; q?: string | null; branchId?: string | null; status?: string | null }) {
     const term = q.q?.trim();
     const where: Prisma.MemberWhereInput = {
-      ...this.access.branchFilter(p, 'members.view'),
-      ...(q.branchId ? { branch_id: q.branchId } : {}),
+      ...this.access.branchWhere(p, 'members.view', q.branchId),
       ...(q.status ? { status: q.status as Member['status'] } : {}),
       ...(term
         ? {
@@ -321,7 +322,7 @@ export class MembersService implements OnModuleInit {
           },
           nominees: { create: this.nomineeRows(dto.nominees, p.userId) },
           status_history: {
-            create: { to_status: 'PENDING_APPROVAL', effective_date: toDbDate(dto.applicationDate), changed_by: p.userId, reason: 'Application submitted' },
+            create: { to_status: 'PENDING_APPROVAL', effective_date: toDbDate(dto.applicationDate), changed_by: p.userId, reason: 'SYS:APPLICATION_SUBMITTED' },
           },
         },
       });
@@ -422,7 +423,7 @@ export class MembersService implements OnModuleInit {
       data: { member_no: memberNo, status: 'ACTIVE', approval_state: 'APPROVED', admission_date: toDbDate(today), updated_by: actor },
     });
     await tx.memberStatusHistory.create({
-      data: { member_id: m.id, from_status: 'PENDING_APPROVAL', to_status: 'ACTIVE', effective_date: toDbDate(today), approval_id: req.id, changed_by: actor, reason: 'Admission approved' },
+      data: { member_id: m.id, from_status: 'PENDING_APPROVAL', to_status: 'ACTIVE', effective_date: toDbDate(today), approval_id: req.id, changed_by: actor, reason: 'SYS:ADMISSION_APPROVED' },
     });
     return { memberNo, voucherId };
   }
@@ -501,10 +502,7 @@ export class MembersService implements OnModuleInit {
     const m = await this.prisma.member.findUnique({ where: { id: memberId } });
     if (!m) throw notFound('member');
     if (m.status !== 'ACTIVE') throw new AppError('MEMBER_NOT_ACTIVE', HttpStatus.CONFLICT);
-    const f = await this.prisma.storedFile.findUnique({ where: { id: fileId } });
-    if (!f || f.purpose !== 'member-photo' || !f.content_type.startsWith('image/') || f.uploaded_by !== userId) {
-      throw new AppError('FILE_TYPE_NOT_ALLOWED', HttpStatus.UNPROCESSABLE_ENTITY);
-    }
+    await this.storage.assertAttachable(fileId, 'member-photo', userId, { image: true });
     await this.prisma.member.update({ where: { id: m.id }, data: { photo_file_id: fileId, updated_by: userId } });
     await this.audit.record({ action: 'customer.photo', entityType: 'MEMBER', entityId: m.id, branchId: m.branch_id, before: { photoFileId: m.photo_file_id }, after: { photoFileId: fileId } });
     return { photoFileId: fileId };
@@ -512,8 +510,7 @@ export class MembersService implements OnModuleInit {
 
   async setImage(p: Principal, id: string, kind: 'photo' | 'signature', fileId: string) {
     const m = await this.loadForWrite(p, id, 'members.documents.manage');
-    const f = await this.prisma.storedFile.findUnique({ where: { id: fileId } });
-    if (!f || f.purpose !== `member-${kind}` || !f.content_type.startsWith('image/')) throw new AppError('FILE_TYPE_NOT_ALLOWED', HttpStatus.UNPROCESSABLE_ENTITY);
+    await this.storage.assertAttachable(fileId, `member-${kind}`, p.userId, { image: true });
     return this.prisma.member.update({
       where: { id: m.id },
       data: kind === 'photo' ? { photo_file_id: fileId, updated_by: p.userId } : { signature_file_id: fileId, updated_by: p.userId },
@@ -523,8 +520,7 @@ export class MembersService implements OnModuleInit {
   // ── KYC documents ─────────────────────────────────────────────────────────
   async addDocument(p: Principal, id: string, fileId: string, meta: MemberDocumentMetaInput) {
     const m = await this.loadForWrite(p, id, 'members.documents.manage');
-    const f = await this.prisma.storedFile.findUnique({ where: { id: fileId } });
-    if (!f || f.purpose !== 'member-document') throw new AppError('FILE_TYPE_NOT_ALLOWED', HttpStatus.UNPROCESSABLE_ENTITY);
+    await this.storage.assertAttachable(fileId, 'member-document', p.userId);
     const no = meta.documentNo?.replace(/\s+/g, '').toUpperCase() ?? null;
     if (meta.documentType === 'AADHAAR' && no && !m.aadhaar_consent_at) throw new AppError('MEMBER_AADHAAR_CONSENT_REQUIRED', HttpStatus.UNPROCESSABLE_ENTITY);
     const rules = await this.rules();

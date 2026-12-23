@@ -30,7 +30,8 @@ export function LoansPage() {
     if (k !== 'new') setPage(1);
   };
   // The application form is driven by ?new=1 so the "New loan application" menu entry opens it from anywhere.
-  const applying = params.get('new') === '1';
+  // Only for users who may apply: the API refuses the save anyway, but a read-only role must not be offered the form.
+  const applying = can('loans.apply') && params.get('new') === '1';
   const setApplying = (open: boolean) => set('new', open ? '1' : '');
   const rows = useQuery({
     queryKey: ['loan-accounts', page, q, status, productId, branchId],

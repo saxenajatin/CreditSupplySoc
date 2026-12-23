@@ -1,3 +1,4 @@
+import { File } from 'expo-file-system';
 import { API_URL } from './config';
 import { KEYS, secureDel, secureGet, secureSet } from './secure';
 
@@ -161,8 +162,12 @@ export const api = {
   /** Multipart upload of one file (field "file"). */
   upload: <T>(path: string, file: { uri: string; name: string; type: string }) => {
     const form = new FormData();
-    // React Native's FormData takes a { uri, name, type } descriptor for a file on the device.
-    form.append('file', file as unknown as Blob);
+    // Expo replaces the global fetch with expo/fetch, which cannot send React Native's { uri, name, type }
+    // descriptor: it throws "Unsupported FormDataPart implementation" before any request is made, which rawFetch
+    // reports as "no internet". expo/fetch sends a part that has bytes(), using its name and type for the headers.
+    const device = new File(file.uri);
+    const part = { name: file.name, type: file.type, bytes: () => device.bytes() };
+    form.append('file', part as unknown as Blob);
     return request<T>(path, { method: 'POST', formData: form, timeoutMs: 60_000 });
   },
 };

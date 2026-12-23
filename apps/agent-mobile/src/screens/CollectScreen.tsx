@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Switch, View } from 'react-native';
+import { useMemo, useRef, useState, type ComponentRef } from 'react';
+import { ScrollView, Switch, View } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import Decimal from 'decimal.js';
 import { useTranslation } from 'react-i18next';
@@ -79,9 +79,15 @@ function CollectForm({ initial, edit, memberName }: { initial: Line[]; edit?: Qu
 
   const update = (key: string, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
 
+  // Where each account card and the payment card sit in the form, to scroll to the first error.
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const cardY = useRef<Record<string, number>>({});
   const review = () => {
     setShowErrors(true);
-    if (valid) setStep('review');
+    if (valid) return setStep('review');
+    const firstBad = chosen.find((_, i) => errors[i].amount || errors[i].lateFee);
+    const y = firstBad ? cardY.current[firstBad.key] : refMissing ? cardY.current.payment : undefined;
+    if (y !== undefined) scrollRef.current?.scrollTo({ y: Math.max(0, y - 8), animated: true });
   };
 
   const save = async () => {
@@ -143,7 +149,7 @@ function CollectForm({ initial, edit, memberName }: { initial: Line[]; edit?: Qu
   }
 
   return (
-    <Screen>
+    <Screen scrollRef={scrollRef}>
       <Title>{memberName}</Title>
       {edit?.lastError && <Banner tone="red">{t('collect.editRefused')}</Banner>}
       <CacheNote fromCache={features.data?.fromCache} updatedAt={features.data?.updatedAt} fmt={fmt} />
@@ -151,7 +157,8 @@ function CollectForm({ initial, edit, memberName }: { initial: Line[]; edit?: Qu
         const e = showErrors && l.selected ? errors[chosen.indexOf(l)] ?? {} : {};
         const a = l.allocation;
         return (
-          <Card key={l.key}
+          <View key={l.key} onLayout={(ev) => { cardY.current[l.key] = ev.nativeEvent.layout.y; }}>
+          <Card
             title={<View><Text weight="semibold">{t(`customers.types.${l.accountType}`)} {l.display.accountNo ?? ''}</Text><Text muted style={{ fontSize: 13 }}>{l.display.product}</Text></View>}
             right={!edit ? <Switch value={l.selected} onValueChange={(v) => update(l.key, { selected: v })} accessibilityLabel={t('collect.include', { n: idx + 1 })} /> : null}>
             {a?.due && dec(a.due.dueAmount).gt(0) && (
@@ -171,9 +178,11 @@ function CollectForm({ initial, edit, memberName }: { initial: Line[]; edit?: Qu
               </>
             )}
           </Card>
+          </View>
         );
       })}
 
+      <View onLayout={(ev) => { cardY.current.payment = ev.nativeEvent.layout.y; }}>
       <Card title={t('collect.payment')}>
         <Segmented<PaymentMode> value={mode} onChange={setMode} options={[
           { key: 'CASH', label: t('common:paymentModes.CASH') },
@@ -192,6 +201,7 @@ function CollectForm({ initial, edit, memberName }: { initial: Line[]; edit?: Qu
           <Input value={remarks} onChangeText={setRemarks} maxLength={500} multiline style={{ minHeight: 64, textAlignVertical: 'top', paddingTop: 10 }} />
         </Field>
       </Card>
+      </View>
 
       <Card title={t('collect.signature')}>
         <Text muted style={{ fontSize: 13, marginBottom: 8 }}>{t('collect.signatureHint')}</Text>

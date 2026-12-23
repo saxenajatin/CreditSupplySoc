@@ -71,8 +71,7 @@ export class DayCloseService {
     if (q.branchId) this.access.assert(p, 'accounting.books.view', { branchId: q.branchId });
     return this.prisma.branchDayClose.findMany({
       where: {
-        ...this.access.branchFilter(p, 'accounting.books.view'),
-        ...(q.branchId ? { branch_id: q.branchId } : {}),
+        ...this.access.branchWhere(p, 'accounting.books.view', q.branchId),
         business_date: { gte: toDbDate(q.from), lte: toDbDate(q.to) },
       },
       orderBy: [{ business_date: 'desc' }],

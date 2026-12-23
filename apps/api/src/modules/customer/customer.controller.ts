@@ -22,7 +22,7 @@ import {
 import { Audit, CurrentUser, Idempotent, RequirePermission, UserTypes } from '../../common/decorators';
 import { AppError } from '../../common/errors';
 import { Principal } from '../rbac/principal';
-import { CustomerService } from './customer.service';
+import { CustomerService, type CustomerAccountDoc } from './customer.service';
 import { ServiceRequestsService } from './service-requests.service';
 
 const zOptionalDate = z.preprocess((v) => (v === '' ? undefined : v), zIsoDate.optional().nullable());
@@ -44,8 +44,10 @@ class StatusDto extends createZodDto(serviceRequestStatusSchema) {}
 const scaled = (n: number) => () => n * Number(process.env.RATE_LIMIT_SCALE ?? 1);
 
 const ACCOUNT_PATHS: Record<string, CustomerAccountType> = { savings: 'SAVINGS', rd: 'RD', fd: 'FD', loans: 'LOAN' };
-/** The one document each account type offers in the app. */
-const ACCOUNT_DOCS: Record<CustomerAccountType, string> = { SAVINGS: 'statement', RD: 'passbook', FD: 'receipt', LOAN: 'closure-certificate' };
+/** The documents each account type offers in the app: a period statement for every account, plus its own document. */
+const ACCOUNT_DOCS: Record<CustomerAccountType, readonly CustomerAccountDoc[]> = {
+  SAVINGS: ['statement'], RD: ['statement', 'passbook'], FD: ['statement', 'receipt'], LOAN: ['statement', 'closure-certificate'],
+};
 
 function sendPdf(res: Response, pdf: { buffer: Buffer; filename: string }) {
   res.setHeader('Content-Type', 'application/pdf');
@@ -143,7 +145,10 @@ export class CustomerController {
     return this.customer.loanTransactions(p, id, q.from, q.to);
   }
 
-  /** Savings statement, RD passbook, FD receipt or loan closure certificate (closed loans) as a PDF in en, gu or en+gu. */
+  /**
+   * A period statement of any account (from / to), the RD passbook, the FD receipt or the loan closure certificate
+   * (closed loans) as a PDF in en, gu or en+gu.
+   */
   @Get(':kind/:id/pdf/:doc')
   @Throttle({ default: { limit: scaled(20), ttl: 60_000 } })
   async accountPdf(
@@ -155,8 +160,8 @@ export class CustomerController {
     @Res({ passthrough: true }) res: Response,
   ) {
     const type = ACCOUNT_PATHS[kind];
-    if (!type || ACCOUNT_DOCS[type] !== doc) throw new AppError('NOT_FOUND', HttpStatus.NOT_FOUND, { document: doc });
-    return sendPdf(res, await this.customer.accountPdf(p, type, id, q.lang, q.from, q.to));
+    if (!type || !(ACCOUNT_DOCS[type] as readonly string[]).includes(doc)) throw new AppError('NOT_FOUND', HttpStatus.NOT_FOUND, { document: doc });
+    return sendPdf(res, await this.customer.accountPdf(p, type, id, doc as CustomerAccountDoc, q.lang, q.from, q.to));
   }
 
   /** The member's statement across all accounts (member ledger) as a PDF. */

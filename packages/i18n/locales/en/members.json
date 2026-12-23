@@ -6,17 +6,35 @@
   "applicationDate": "Application date",
   "admissionDate": "Admission date",
   "memberType": "Member type",
-  "memberTypes": { "REGULAR": "Regular", "NOMINAL": "Nominal", "ASSOCIATE": "Associate" },
+  "memberTypes": {
+    "REGULAR": "Regular",
+    "NOMINAL": "Nominal",
+    "ASSOCIATE": "Associate"
+  },
   "statuses": {
-    "PENDING_APPROVAL": "Pending approval", "ACTIVE": "Active", "SUSPENDED": "Suspended", "TRANSFERRED": "Transferred",
-    "CLOSED": "Closed", "REJECTED": "Rejected", "DECEASED": "Deceased"
+    "PENDING_APPROVAL": "Pending approval",
+    "ACTIVE": "Active",
+    "SUSPENDED": "Suspended",
+    "TRANSFERRED": "Transferred",
+    "CLOSED": "Closed",
+    "REJECTED": "Rejected",
+    "DECEASED": "Deceased"
   },
   "sections": {
-    "personal": "Personal details", "contact": "Contact & identity", "address": "Address", "nominees": "$t(terms:nominees)",
-    "shares": "Shares & payment", "review": "Review & submit"
+    "personal": "Personal details",
+    "contact": "Contact & identity",
+    "address": "Address",
+    "nominees": "$t(terms:nominees)",
+    "shares": "Shares & payment",
+    "review": "Review & submit"
   },
   "title": "Title",
-  "titles": { "Shri": "Shri", "Smt": "Smt", "Kum": "Kum", "Dr": "Dr" },
+  "titles": {
+    "Shri": "Shri",
+    "Smt": "Smt",
+    "Kum": "Kum",
+    "Dr": "Dr"
+  },
   "firstName": "First name",
   "middleName": "Middle name",
   "lastName": "Surname",
@@ -24,9 +42,18 @@
   "fullNameGu": "Full name in Gujarati",
   "relativeName": "Father's / husband's name",
   "relativeRelation": "Relation",
-  "relations": { "FATHER": "Father", "HUSBAND": "Husband", "MOTHER": "Mother", "GUARDIAN": "Guardian" },
+  "relations": {
+    "FATHER": "Father",
+    "HUSBAND": "Husband",
+    "MOTHER": "Mother",
+    "GUARDIAN": "Guardian"
+  },
   "gender": "Gender",
-  "genders": { "MALE": "Male", "FEMALE": "Female", "OTHER": "Other" },
+  "genders": {
+    "MALE": "Male",
+    "FEMALE": "Female",
+    "OTHER": "Other"
+  },
   "birthDate": "Date of birth",
   "age": "Age",
   "maritalStatus": "Marital status",
@@ -69,7 +96,18 @@
   "noDuplicates": "No duplicates found.",
   "submitApplication": "Submit application",
   "applicationSubmitted": "Application {{no}} submitted.",
-  "tabs": { "profile": "Profile", "kyc": "$t(terms:kyc)", "nominees": "$t(terms:nominees)", "shares": "$t(terms:shareCapital)", "ledger": "$t(terms:memberLedger)", "history": "History", "savings": "$t(terms:savingsAccount)", "rd": "$t(terms:recurringDeposit)", "fd": "$t(terms:fixedDeposit)", "loans": "Loans" },
+  "tabs": {
+    "profile": "Profile",
+    "kyc": "$t(terms:kyc)",
+    "nominees": "$t(terms:nominees)",
+    "shares": "$t(terms:shareCapital)",
+    "ledger": "$t(terms:memberLedger)",
+    "history": "History",
+    "savings": "$t(terms:savingsAccount)",
+    "rd": "$t(terms:recurringDeposit)",
+    "fd": "$t(terms:fixedDeposit)",
+    "loans": "Loans"
+  },
   "photo": "Photograph",
   "signature": "Signature",
   "uploadPhoto": "Upload photograph",
@@ -78,15 +116,27 @@
   "addDocument": "Add document",
   "documentType": "Document type",
   "documentTypes": {
-    "PHOTO": "Photograph", "SIGNATURE": "Signature", "PAN": "PAN card", "AADHAAR": "Aadhaar", "VOTER_ID": "Voter ID",
-    "PASSPORT": "Passport", "DRIVING_LICENSE": "Driving licence", "RATION_CARD": "Ration card", "ADDRESS_PROOF": "Address proof",
-    "BANK_PASSBOOK": "Bank passbook", "OTHER": "Other"
+    "PHOTO": "Photograph",
+    "SIGNATURE": "Signature",
+    "PAN": "PAN card",
+    "AADHAAR": "Aadhaar",
+    "VOTER_ID": "Voter ID",
+    "PASSPORT": "Passport",
+    "DRIVING_LICENSE": "Driving licence",
+    "RATION_CARD": "Ration card",
+    "ADDRESS_PROOF": "Address proof",
+    "BANK_PASSBOOK": "Bank passbook",
+    "OTHER": "Other"
   },
   "documentNo": "Document number",
   "issueDate": "Issue date",
   "expiryDate": "Expiry date",
   "verification": "Verification",
-  "verificationStatuses": { "PENDING": "Pending", "VERIFIED": "Verified", "REJECTED": "Rejected" },
+  "verificationStatuses": {
+    "PENDING": "Pending",
+    "VERIFIED": "Verified",
+    "REJECTED": "Rejected"
+  },
   "verify": "Verify",
   "rejectDoc": "Reject",
   "file": "File",
@@ -98,26 +148,53 @@
   "sharesCount": "{{count}} shares",
   "shareTxns": "Share transactions",
   "txnType": "Type",
-  "txnTypes": { "ALLOTMENT": "Allotment", "ADDITIONAL": "Additional", "REFUND": "Refund" },
+  "txnTypes": {
+    "ALLOTMENT": "Allotment",
+    "ADDITIONAL": "Additional",
+    "REFUND": "Refund"
+  },
   "certificateNo": "Certificate no.",
   "buyShares": "Additional shares",
   "refundShares": "Refund shares",
   "valueDate": "Value date",
   "fees": "Fees",
-  "feeTypes": { "ADMISSION_FEE": "$t(terms:admissionFee)", "MEMBERSHIP_FEE": "Membership fee" },
-  "txnStatuses": { "PENDING": "Pending", "POSTED": "Posted", "REVERSED": "Reversed", "FAILED": "Failed" },
+  "feeTypes": {
+    "ADMISSION_FEE": "$t(terms:admissionFee)",
+    "MEMBERSHIP_FEE": "Membership fee"
+  },
+  "txnStatuses": {
+    "PENDING": "Pending",
+    "POSTED": "Posted",
+    "REVERSED": "Reversed",
+    "FAILED": "Failed"
+  },
   "statusChange": "Change status",
-  "statusActions": { "SUSPEND": "Suspend", "REACTIVATE": "Reactivate", "TRANSFER": "Transfer to branch", "CLOSE": "Close membership", "MARK_DECEASED": "Mark as deceased" },
+  "statusActions": {
+    "SUSPEND": "Suspend",
+    "REACTIVATE": "Reactivate",
+    "TRANSFER": "Transfer to branch",
+    "CLOSE": "Close membership",
+    "MARK_DECEASED": "Mark as deceased"
+  },
   "effectiveDate": "Effective date",
   "toBranch": "Transfer to branch",
   "refundPayment": "Share refund payment",
   "closeNote": "Closing refunds the full share holding ({{amount}}). Accounts in other modules must be closed first.",
   "statusHistory": "Status history",
+  "systemReasons": {
+    "APPLICATION_SUBMITTED": "Application submitted",
+    "ADMISSION_APPROVED": "Admission approved",
+    "APPLICATION_REJECTED": "Application rejected"
+  },
   "fromStatus": "From",
   "toStatus": "To",
   "pendingApproval": "Pending approval: {{action}}",
   "ledgerEmpty": "No postings yet.",
-  "pdf": { "idCard": "ID card", "certificate": "Membership certificate", "statement": "Ledger statement" },
+  "pdf": {
+    "idCard": "ID card",
+    "certificate": "Membership certificate",
+    "statement": "Ledger statement"
+  },
   "pdfLanguage": "Document language",
   "sensitiveMasked": "Masked — requires permission to view"
 }

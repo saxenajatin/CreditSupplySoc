@@ -37,6 +37,7 @@ import { Principal } from '../rbac/principal';
 import { DocumentsService } from '../documents/documents.service';
 import { AgentsService } from './agents.service';
 import { CollectionsService } from './collections.service';
+import { CounterService } from '../counter/counter.service';
 
 class AreaDto extends createZodDto(agentAreaSchema) {}
 class PlanDto extends createZodDto(commissionPlanSchema) {}
@@ -427,17 +428,22 @@ export class AgentsController {
   }
 }
 
-/** Public receipt verification (the QR code on agent receipts). Returns masked facts only. */
+/** Public receipt verification (the QR code on agent and counter receipts). Returns masked facts only. */
 @ApiTags('public')
 @Controller('public/receipts')
 export class PublicReceiptsController {
-  constructor(private readonly collections: CollectionsService) {}
+  constructor(
+    private readonly collections: CollectionsService,
+    private readonly counter: CounterService,
+  ) {}
 
   @Get(':token')
   @Public()
   @Throttle({ default: { limit: scaled(30), ttl: 60_000 } })
-  verify(@Param('token') token: string) {
+  async verify(@Param('token') token: string) {
     if (!/^[A-Za-z0-9_-]{16,64}$/.test(token)) return { valid: false };
-    return this.collections.verifyReceipt(token);
+    const agent = await this.collections.verifyReceipt(token);
+    if (agent.valid) return { ...agent, kind: 'AGENT' as const };
+    return this.counter.verifyReceipt(token);
   }
 }

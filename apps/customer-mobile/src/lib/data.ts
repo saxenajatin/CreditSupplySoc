@@ -50,7 +50,9 @@ export interface Accounts {
 export interface SavingsDetail {
   id: string; accountNo: string; status: string; freezeType: string | null; openedDate: string; closedDate: string | null; balance: string;
   lastTxnDate: string | null; interestCreditedToDate: string | null; scheme: Named; branch: Named | null;
-  interestRate: string | null; minBalance: string | null; accruedInterest: string | null;
+  interestRate: string | null; minBalance: string | null;
+  /** Interest earned since accruedFrom and not yet credited. */
+  accruedInterest: string | null; accruedFrom: string | null;
 }
 export interface SavingsStatement {
   from: string | null; to: string | null; opening: string; closing: string;
@@ -92,10 +94,15 @@ export interface Shares {
   txns: { id: string; txnType: string; shareCount: number; faceValue: string; amount: string; valueDate: string; certificateNo: string | null }[];
 }
 
+/**
+ * A receipt the member was given: by a field agent (one account) or at the branch counter (one or more accounts, no
+ * agent; accountType / accountNo are set only when a single account was paid).
+ */
 export interface Receipt {
-  id: string; receiptNo: string | null; accountType: 'RD' | 'LOAN' | 'SAVINGS'; accountId: string; accountNo: string | null; amount: string; lateFee: string; total: string;
-  paymentMode: string; valueDate: string; collectedAt: string; status: 'POSTED' | 'PENDING_VERIFICATION';
-  agent: { agentCode: string; fullName: string; fullNameGu: string | null };
+  id: string; kind: 'AGENT' | 'COUNTER'; receiptNo: string | null; accountType: 'RD' | 'LOAN' | 'SAVINGS' | null; accountNo: string | null; total: string;
+  paymentMode: string; valueDate: string; status: 'POSTED' | 'PENDING_VERIFICATION';
+  agent: { agentCode: string; fullName: string; fullNameGu: string | null } | null;
+  lines: { accountType: 'RD' | 'LOAN' | 'SAVINGS'; accountNo: string | null; total: string }[] | null;
 }
 export interface Paged<T> { data: T[]; page: number; pageSize: number; total: number }
 

@@ -6,6 +6,10 @@ import { useFmt, type Paged } from '../../lib/hooks';
 import { Badge, DataTable, Input, Modal, PageHeader, Select } from '../../components/ui';
 
 interface LoginRow { id: string; username: string; clientApp: string; success: boolean; failureCode: string | null; ipAddress: string | null; userAgent: string | null; occurredAt: string }
+/** An audit error code as its translated message. The log keeps no params, so placeholders such as {{limit}} show as an ellipsis. */
+const errorLabel = (t: (k: string, o?: Record<string, unknown>) => string, code: string) =>
+  t(`errors:${code}`, { defaultValue: code }).replace(/\{\{\s*\w+\s*\}\}/g, '…');
+
 interface AuditRow { id: string; occurredAt: string; userId: string | null; action: string; entityType: string | null; entityId: string | null; success: boolean; errorCode: string | null; ipAddress: string | null; beforeData: unknown; afterData: unknown; traceId: string | null }
 
 export function LoginHistoryPage() {
@@ -61,7 +65,7 @@ export function ActivityLogPage() {
           { key: 'w', header: t('users:when'), render: (r) => fmt.dateTime(r.occurredAt) },
           { key: 'a', header: t('users:action'), render: (r) => <span className="font-mono text-xs">{r.action}</span> },
           { key: 'e', header: t('users:entity'), render: (r) => <span className="text-xs">{r.entityType} {r.entityId?.slice(0, 8)}</span> },
-          { key: 'r', header: t('users:result'), render: (r) => (r.success ? <Badge tone="green">{t('users:success')}</Badge> : <Badge tone="red">{r.errorCode}</Badge>) },
+          { key: 'r', header: t('users:result'), render: (r) => (r.success ? <Badge tone="green">{t('users:success')}</Badge> : <span title={r.errorCode ?? undefined}><Badge tone="red">{r.errorCode ? errorLabel(t, r.errorCode) : t('users:failed')}</Badge></span>) },
           { key: 'ip', header: t('auth:ipAddress'), render: (r) => r.ipAddress },
         ]}
       />

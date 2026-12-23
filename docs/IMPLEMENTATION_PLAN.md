@@ -221,6 +221,11 @@ Each phase lists **deliverables** and **exit criteria**. A phase starts only aft
     - There is no scheduled monthly commission run; staff compute it from the Commission screen.
     - The mobile app is Phase 14.
   - **Not done:** agent screens have not been checked in a browser.
+  - **Addition (2026-12-15): branch counter collections** (`docs/modules/COUNTER.md`).
+    - Agents are optional. Staff take a member's payment in the admin web app over one or more RD, savings and loan accounts, as one transaction with one receipt.
+    - Cash debits 1001 and bank modes debit the bank account; there is no agent clearing.
+    - The receipt has a QR code, comes as an A5 or 58 / 80 mm PDF in en, gu or en+gu, and shows in the customer app.
+    - Evidence: `apps/api/test/counter.e2e.test.ts` (11 tests).
 
 ### Phase 11 — Accounting books and closing (rules Phase 11)
 - Manual vouchers (journal, receipt, payment, contra) with maker-checker, opening balances, day book, cash book, bank book, GL,
@@ -290,6 +295,7 @@ Each phase lists **deliverables** and **exit criteria**. A phase starts only aft
     - The Expo app `apps/customer-mobile` with every screen above except notifications and loan application (en + gu).
     - Server: `customers/me/*` endpoints (`apps/api/src/modules/customer`), staff `service-requests` endpoints, migration `20261204033835_customer_app` (service requests and messages with DB CHECKs and immutability triggers), `SERVICE_REQUEST` number series, `customer.app` setting, permissions `serviceRequests.view` / `serviceRequests.manage`, customer session limits in auth.
     - Admin web: Policies → Customer app tab; Members → Service requests inbox (filters, conversation, reply, in progress / resolve / reject) with an open-count badge.
+    - **Account statements (2026-12-18):** every savings, RD, FD and loan account has a period statement in the app (transactions) and as a PDF (opening position, period lines, closing position, en / gu / en+gu); the Statements screen lists every account with its PDF next to the member statement; a "last financial year" period. Evidence: one more test in `customer-app.e2e.test.ts` (opening / closing equal the stored rows).
   - **Exit evidence, read-only views:** `apps/api/test/customer-app.e2e.test.ts` (25 tests):
     - OTP sign-in and session limits (customer vs staff), Gujarati digits in the mobile number, user-type separation.
     - Profile with masked PAN / Aadhaar; overview totals; savings / RD / FD / loan details, schedules, statements and transactions **equal to the staff views**; shares, receipts and PDFs.

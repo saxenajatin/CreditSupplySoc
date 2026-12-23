@@ -178,8 +178,7 @@ export class FdService implements OnModuleInit {
   async list(p: Principal, q: FdListQuery) {
     const term = q.q?.trim();
     const where: Prisma.FdAccountWhereInput = {
-      ...this.access.branchFilter(p, 'fd.view'),
-      ...(q.branchId ? { branch_id: q.branchId } : {}),
+      ...this.access.branchWhere(p, 'fd.view', q.branchId),
       ...(q.schemeId ? { scheme_id: q.schemeId } : {}),
       ...(q.memberId ? { member_id: q.memberId } : {}),
       ...(q.status ? { status: q.status } : {}),
@@ -306,8 +305,7 @@ export class FdService implements OnModuleInit {
     if (q.branchId) this.access.assert(p, 'fd.view', { branchId: q.branchId });
     const rows = await this.prisma.fdAccount.findMany({
       where: {
-        ...this.access.branchFilter(p, 'fd.view'),
-        ...(q.branchId ? { branch_id: q.branchId } : {}),
+        ...this.access.branchWhere(p, 'fd.view', q.branchId),
         status: { in: [...LIVE] },
         maturity_date: { gte: toDbDate(from), lte: toDbDate(to) },
       },
@@ -328,8 +326,7 @@ export class FdService implements OnModuleInit {
     if (q.branchId) this.access.assert(p, 'fd.view', { branchId: q.branchId });
     const accounts = await this.prisma.fdAccount.findMany({
       where: {
-        ...this.access.branchFilter(p, 'fd.view'),
-        ...(q.branchId ? { branch_id: q.branchId } : {}),
+        ...this.access.branchWhere(p, 'fd.view', q.branchId),
         ...(q.schemeId ? { scheme_id: q.schemeId } : {}),
         status: { in: [...LIVE] },
         opened_date: { lte: toDbDate(asOf) },

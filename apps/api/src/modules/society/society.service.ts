@@ -13,6 +13,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { AppError, notFound } from '../../common/errors';
 import { Principal } from '../rbac/principal';
 import { AuditService } from '../audit/audit.service';
+import { StorageService } from '../files/storage.service';
 import { SocietyClock } from './society-clock.service';
 
 @Injectable()
@@ -21,6 +22,7 @@ export class SocietyService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly clock: SocietyClock,
+    private readonly storage: StorageService,
   ) {}
 
   async status() {
@@ -84,6 +86,8 @@ export class SocietyService {
   }
 
   async setLogo(p: Principal, fileId: string) {
+    // Only an image uploaded as the society logo: it prints on every receipt and statement.
+    await this.storage.assertAttachable(fileId, 'society-logo', p.userId, { image: true });
     const s = await this.get();
     return this.prisma.society.update({ where: { id: s.id }, data: { logo_file_id: fileId, updated_by: p.userId } });
   }

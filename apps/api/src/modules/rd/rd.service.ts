@@ -244,8 +244,7 @@ export class RdService implements OnModuleInit {
   async list(p: Principal, q: RdListQuery) {
     const term = q.q?.trim();
     const where: Prisma.RdAccountWhereInput = {
-      ...this.access.branchFilter(p, 'rd.view'),
-      ...(q.branchId ? { branch_id: q.branchId } : {}),
+      ...this.access.branchWhere(p, 'rd.view', q.branchId),
       ...(q.schemeId ? { scheme_id: q.schemeId } : {}),
       ...(q.memberId ? { member_id: q.memberId } : {}),
       ...(q.agentUserId ? { agent_user_id: q.agentUserId } : {}),

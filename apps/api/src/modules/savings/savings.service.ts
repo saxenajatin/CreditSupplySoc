@@ -146,8 +146,7 @@ export class SavingsService implements OnModuleInit {
   async list(p: Principal, q: SavingsListQuery) {
     const term = q.q?.trim();
     const where: Prisma.SavingsAccountWhereInput = {
-      ...this.access.branchFilter(p, 'savings.view'),
-      ...(q.branchId ? { branch_id: q.branchId } : {}),
+      ...this.access.branchWhere(p, 'savings.view', q.branchId),
       ...(q.schemeId ? { scheme_id: q.schemeId } : {}),
       ...(q.memberId ? { member_id: q.memberId } : {}),
       ...(q.status ? { status: q.status } : {}),
@@ -753,8 +752,7 @@ export class SavingsService implements OnModuleInit {
       where: {
         status: { in: ['ACTIVE', 'FROZEN'] },
         opened_date: { lte: toDbDate(asOf) },
-        ...this.access.branchFilter(p, 'savings.view'),
-        ...(q.branchId ? { branch_id: q.branchId } : {}),
+        ...this.access.branchWhere(p, 'savings.view', q.branchId),
         ...(q.schemeId ? { scheme_id: q.schemeId } : {}),
       },
       include: { member: { select: { member_no: true, full_name: true, full_name_gu: true } }, scheme: { select: { code: true } } },

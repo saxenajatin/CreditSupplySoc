@@ -12,6 +12,7 @@ export interface Me {
     homeBranchId: string | null;
   };
   roles: string[];
+  roleNames?: { code: string; name: string; nameGu: string | null }[];
   permissions: string[];
   allBranches: boolean;
   branches: { id: string; code: string; name: string; nameGu: string | null }[];
@@ -25,6 +26,7 @@ interface AuthState {
   loadMe: () => Promise<Me>;
   restore: () => Promise<void>;
   logout: () => Promise<void>;
+  /** Whether the user holds the permission; `a|b` means any one of them. */
   can: (permission: string) => boolean;
 }
 
@@ -59,7 +61,7 @@ export const useAuth = create<AuthState>((set, get) => ({
     setAccessToken(null);
     set({ status: 'anonymous', me: null });
   },
-  can: (permission) => !!get().me?.permissions.includes(permission),
+  can: (permission) => permission.split('|').some((p) => !!get().me?.permissions.includes(p)),
 }));
 
 configureApi({

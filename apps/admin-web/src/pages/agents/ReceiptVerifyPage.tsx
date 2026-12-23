@@ -5,14 +5,16 @@ import { CheckCircle2, XCircle } from 'lucide-react';
 import { useFmt } from '../../lib/hooks';
 import { DescList, Spinner } from '../../components/ui';
 
-interface Verified {
-  valid: true; receiptNo: string; valueDate: string; amount: string; paymentMode: string; accountType: string; accountNo: string;
-  memberName: string; agentCode: string; agentName: string;
-  branch: { name: string; nameGu: string | null } | null; society: { name: string; nameGu: string | null } | null;
-}
+interface Named { name: string; nameGu: string | null }
+interface VerifiedBase { valid: true; receiptNo: string; valueDate: string; amount: string; paymentMode: string; memberName: string; branch: Named | null; society: Named | null }
+/** A collection by a field agent: one account. */
+interface VerifiedAgent extends VerifiedBase { kind: 'AGENT'; accountType: string; accountNo: string; agentCode: string; agentName: string }
+/** A payment at the branch counter: one or more accounts, no agent. */
+interface VerifiedCounter extends VerifiedBase { kind: 'COUNTER'; lines: { accountType: string; accountNo: string; amount: string }[] }
+type Verified = VerifiedAgent | VerifiedCounter;
 
 /**
- * Public page opened by scanning the QR code on an agent receipt. No sign-in: it calls the throttled public endpoint
+ * Public page opened by scanning the QR code on an agent or counter receipt. No sign-in: it calls the throttled public endpoint
  * directly, which returns only masked details of a posted collection.
  */
 export function ReceiptVerifyPage() {
@@ -54,9 +56,13 @@ export function ReceiptVerifyPage() {
               [t('common:date'), fmt.date(q.data.valueDate)],
               [t('terms:amount'), fmt.money(q.data.amount)],
               [t('terms:paymentMode'), t(`common:paymentModes.${q.data.paymentMode}`)],
-              [t('agents:account'), `${t(`agents:accountTypes.${q.data.accountType}`)} · ${q.data.accountNo}`],
+              ...(q.data.kind === 'COUNTER'
+                ? q.data.lines.map((l): [string, string] => [t('agents:account'), `${t(`agents:accountTypes.${l.accountType}`)} · ${l.accountNo} · ${fmt.money(l.amount)}`])
+                : [[t('agents:account'), `${t(`agents:accountTypes.${q.data.accountType}`)} · ${q.data.accountNo}`] as [string, string]]),
               [t('agents:member'), q.data.memberName],
-              [t('agents:collectedBy'), `${q.data.agentCode} · ${q.data.agentName}`],
+              q.data.kind === 'COUNTER'
+                ? [t('agents:collectedBy'), t('counter:paidAtBranch')]
+                : [t('agents:collectedBy'), `${q.data.agentCode} · ${q.data.agentName}`],
             ]} />
             <p className="text-xs text-slate-500">{t('agents:verifyNote')}</p>
           </div>

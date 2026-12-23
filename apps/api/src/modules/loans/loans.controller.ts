@@ -80,6 +80,13 @@ export class LoansController {
     return this.loans.features();
   }
 
+  /** Asset classification buckets (code and labels) from setting `loan.classification`, to label a loan's class. */
+  @Get('asset-classes')
+  @RequirePermission('loans.view')
+  assetClasses() {
+    return this.loans.assetClasses();
+  }
+
   // ── Products ──────────────────────────────────────────────────────────────
   @Get('products')
   @RequirePermission('loans.view')

@@ -149,8 +149,7 @@ export class AccountingService implements OnModuleInit {
   // ── Vouchers ──────────────────────────────────────────────────────────────
   async vouchers(p: Principal, q: { page: number; pageSize: number; branchId?: string | null; from?: string | null; to?: string | null; q?: string | null; sourceType?: string; sourceId?: string; memberId?: string }) {
     const where: Prisma.VoucherWhereInput = {
-      ...this.access.branchFilter(p, 'accounting.vouchers.view'),
-      ...(q.branchId ? { branch_id: q.branchId } : {}),
+      ...this.access.branchWhere(p, 'accounting.vouchers.view', q.branchId),
       ...(q.from || q.to ? { value_date: { ...(q.from ? { gte: toDbDate(q.from) } : {}), ...(q.to ? { lte: toDbDate(q.to) } : {}) } } : {}),
       ...(q.q ? { OR: [{ voucher_no: { contains: q.q, mode: 'insensitive' } }, { narration: { contains: q.q, mode: 'insensitive' } }] } : {}),
       ...(q.sourceType ? { source_type: q.sourceType } : {}),

@@ -91,8 +91,7 @@ export class ManualVouchersService implements OnModuleInit {
 
   async list(p: Principal, q: { page: number; pageSize: number; branchId?: string | null; status?: string | null }) {
     const where: Prisma.ManualVoucherWhereInput = {
-      ...this.access.branchFilter(p, 'accounting.vouchers.view'),
-      ...(q.branchId ? { branch_id: q.branchId } : {}),
+      ...this.access.branchWhere(p, 'accounting.vouchers.view', q.branchId),
       ...(q.status ? { approval_status: q.status as Prisma.ManualVoucherWhereInput['approval_status'] } : {}),
     };
     const [data, total] = await Promise.all([

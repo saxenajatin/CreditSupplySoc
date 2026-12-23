@@ -66,6 +66,8 @@ import { CommissionsPage } from './pages/agents/CommissionsPage';
 import { AttendancePage } from './pages/agents/AttendancePage';
 import { AgentReportsPage } from './pages/agents/AgentReportsPage';
 import { ReceiptVerifyPage } from './pages/agents/ReceiptVerifyPage';
+import { CounterCollectionPage } from './pages/counter/CounterCollectionPage';
+import { CounterReceiptsPage } from './pages/counter/CounterReceiptsPage';
 import { ReportsPage } from './pages/reports/ReportsPage';
 import { ReportTemplatesPage } from './pages/reports/ReportTemplatesPage';
 
@@ -73,6 +75,12 @@ import { ReportTemplatesPage } from './pages/reports/ReportTemplatesPage';
  * Shows the page only with the permission. Without it the home page forwards to the first page the role may open
  * (a field agent has no dashboard), and any other page explains that the role does not include it.
  */
+/** The in-app path a signed-out visit was redirected from (state.from), or home. Only same-app paths are followed. */
+function returnPath(state: unknown): string {
+  const from = (state as { from?: unknown } | null)?.from;
+  return typeof from === 'string' && from.startsWith('/') && !from.startsWith('//') && !from.startsWith('/login') ? from : '/';
+}
+
 function Guard({ permission, children, home }: { permission?: string; children: ReactNode; home?: boolean }) {
   const { t } = useTranslation();
   const can = useAuth((s) => s.can);
@@ -93,9 +101,12 @@ export function App() {
   const setup = useSetupStatus();
   const location = useLocation();
 
+  // The public receipt page needs no session: restoring one would only call /auth/refresh (a 401 for most visitors,
+  // and it counts against the per-IP refresh limit shared with staff on the same network).
+  const isPublic = location.pathname.startsWith('/verify/receipt/');
   useEffect(() => {
-    void restore();
-  }, [restore]);
+    if (!isPublic) void restore();
+  }, [restore, isPublic]);
 
   // First visit on this device: use the society's default language (user choice always wins).
   useEffect(() => {
@@ -110,7 +121,7 @@ export function App() {
   }, [me, i18n]);
 
   // Public receipt verification (QR on agent receipts): no sign-in, never redirected to the login page.
-  if (location.pathname.startsWith('/verify/receipt/')) {
+  if (isPublic) {
     return (
       <Routes>
         <Route path="/verify/receipt/:token" element={<ReceiptVerifyPage />} />
@@ -125,7 +136,7 @@ export function App() {
       <>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
-          <Route path="*" element={<Navigate to="/login" replace state={{ from: location.pathname }} />} />
+          <Route path="*" element={<Navigate to="/login" replace state={{ from: location.pathname + location.search }} />} />
         </Routes>
         <Toaster />
       </>
@@ -158,6 +169,8 @@ export function App() {
           <Route path="members/new" element={<Guard permission="members.create"><MemberRegisterPage /></Guard>} />
           <Route path="members/expiring" element={<Guard permission="members.view"><ExpiringDocumentsPage /></Guard>} />
           <Route path="members/:id" element={<Guard permission="members.view"><MemberDetailPage /></Guard>} />
+          <Route path="counter" element={<Guard permission="rd.collect|savings.deposit|loans.repay"><CounterCollectionPage /></Guard>} />
+          <Route path="counter/receipts" element={<Guard permission="members.view"><CounterReceiptsPage /></Guard>} />
           <Route path="savings/accounts" element={<Guard permission="savings.view"><SavingsAccountsPage /></Guard>} />
           <Route path="savings/accounts/:id" element={<Guard permission="savings.view"><SavingsAccountDetailPage /></Guard>} />
           <Route path="savings/schemes" element={<Guard permission="savings.view"><SavingsSchemesPage /></Guard>} />
@@ -192,7 +205,7 @@ export function App() {
           <Route path="service-requests/:id" element={<Guard permission="serviceRequests.view"><ServiceRequestDetailPage /></Guard>} />
           <Route path="accounting/accounts" element={<Guard permission="accounting.coa.view"><AccountsPage /></Guard>} />
           <Route path="accounting/mappings" element={<Guard permission="accounting.coa.view"><MappingsPage /></Guard>} />
-          <Route path="accounting/bank-accounts" element={<Guard permission="members.view"><BankAccountsPage /></Guard>} />
+          <Route path="accounting/bank-accounts" element={<Guard permission="bankAccounts.manage"><BankAccountsPage /></Guard>} />
           <Route path="accounting/vouchers" element={<Guard permission="accounting.vouchers.view"><VouchersPage /></Guard>} />
           <Route path="accounting/vouchers/:id" element={<Guard permission="accounting.vouchers.view"><VoucherDetailPage /></Guard>} />
           <Route path="accounting/manual-vouchers" element={<Guard permission="accounting.vouchers.view"><ManualVouchersPage /></Guard>} />
@@ -215,7 +228,8 @@ export function App() {
           <Route path="admin/roles" element={<Guard permission="roles.view"><RolesPage /></Guard>} />
           <Route path="admin/login-history" element={<Guard permission="audit.view"><LoginHistoryPage /></Guard>} />
           <Route path="admin/activity" element={<Guard permission="audit.view"><ActivityLogPage /></Guard>} />
-          <Route path="login" element={<Navigate to="/" replace />} />
+          {/* Just signed in: back to the page that sent the user to sign-in, if any. */}
+          <Route path="login" element={<Navigate to={returnPath(location.state)} replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>

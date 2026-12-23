@@ -67,6 +67,34 @@ export class StorageService {
     });
   }
 
+  /**
+   * Check that a stored file may be attached to a record: it has the expected purpose (and is an image when
+   * required), the caller uploaded it, and nothing references it yet. Without this a caller could attach, and
+   * so download, any file whose id they learn, such as another branch's KYC document.
+   */
+  async assertAttachable(fileId: string, purpose: string, userId: string, opts: { image?: boolean } = {}) {
+    const f = await this.prisma.storedFile.findUnique({ where: { id: fileId } });
+    if (!f || f.purpose !== purpose || (opts.image && !f.content_type.startsWith('image/'))) {
+      throw new AppError('FILE_TYPE_NOT_ALLOWED', HttpStatus.UNPROCESSABLE_ENTITY);
+    }
+    if (f.uploaded_by !== userId || (await this.isReferenced(fileId))) {
+      throw new AppError('FILE_NOT_AVAILABLE', HttpStatus.UNPROCESSABLE_ENTITY);
+    }
+    return f;
+  }
+
+  /** True when any record already points at the file. */
+  private async isReferenced(id: string) {
+    const counts = await Promise.all([
+      this.prisma.member.count({ where: { OR: [{ photo_file_id: id }, { signature_file_id: id }] } }),
+      this.prisma.memberDocument.count({ where: { file_id: id } }),
+      this.prisma.loanDocument.count({ where: { file_id: id } }),
+      this.prisma.loanCollateral.count({ where: { file_id: id } }),
+      this.prisma.society.count({ where: { logo_file_id: id } }),
+    ]);
+    return counts.some((n) => n > 0);
+  }
+
   async read(fileId: string): Promise<{ buffer: Buffer; contentType: string; name: string }> {
     const meta = await this.prisma.storedFile.findUnique({ where: { id: fileId } });
     if (!meta) throw notFound('file');

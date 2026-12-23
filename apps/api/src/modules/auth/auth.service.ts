@@ -17,6 +17,8 @@ import type { AccessTokenClaims } from '../../common/auth.guard';
 export const CUSTOMER_CLIENT = 'customer-mobile';
 
 const sha256 = (v: string) => createHash('sha256').update(v).digest('hex');
+/** Codes that may be tried against one OTP challenge. */
+const OTP_MAX_ATTEMPTS = 5;
 
 /** Fallback used only before any security policy is configured (seeded by the base seed). */
 const FALLBACK_POLICY: SecurityPolicy = {
@@ -90,15 +92,20 @@ export class AuthService {
 
     const ok = await verify(user.password_hash, password).catch(() => false);
     if (!ok) {
-      const failed = user.failed_login_count + 1;
-      const lock = failed >= policy.maxFailedLogins;
-      await this.prisma.user.update({
+      // Count the failure in the database (failed_login_count + 1), not from the row read above: parallel guesses
+      // would otherwise overwrite each other's count and never reach the lock.
+      const { failed_login_count: failed } = await this.prisma.user.update({
         where: { id: user.id },
-        data: {
-          failed_login_count: lock ? 0 : failed,
-          locked_until: lock ? new Date(Date.now() + policy.lockMinutes * 60_000) : user.locked_until,
-        },
+        data: { failed_login_count: { increment: 1 } },
+        select: { failed_login_count: true },
       });
+      const lock = failed >= policy.maxFailedLogins;
+      if (lock) {
+        await this.prisma.user.updateMany({
+          where: { id: user.id, failed_login_count: { gte: policy.maxFailedLogins } },
+          data: { failed_login_count: 0, locked_until: new Date(Date.now() + policy.lockMinutes * 60_000) },
+        });
+      }
       return fail(lock ? 'ACCOUNT_LOCKED' : 'INVALID_CREDENTIALS', user.id);
     }
 
@@ -106,15 +113,18 @@ export class AuthService {
       policy.passwordExpiryDays > 0 &&
       user.password_changed_at !== null &&
       Date.now() - user.password_changed_at.getTime() > policy.passwordExpiryDays * 86_400_000;
-    await this.prisma.user.update({
-      where: { id: user.id },
+    // Succeeds only if no lock was set while the password was being checked (a parallel guess may have locked it).
+    const now = new Date();
+    const signedIn = await this.prisma.user.updateMany({
+      where: { id: user.id, OR: [{ locked_until: null }, { locked_until: { lte: now } }] },
       data: {
         failed_login_count: 0,
         locked_until: null,
-        last_login_at: new Date(),
+        last_login_at: now,
         must_change_password: user.must_change_password || expired,
       },
     });
+    if (signedIn.count !== 1) return fail('ACCOUNT_LOCKED', user.id);
     await this.history(uname, client, true, null, user.id);
     const tokens = await this.createSession(user, client);
     return { ...tokens, mustChangePassword: user.must_change_password || expired };
@@ -296,12 +306,20 @@ export class AuthService {
       orderBy: { created_at: 'desc' },
     });
     if (!challenge || challenge.expires_at < new Date()) throw new AppError('OTP_EXPIRED', HttpStatus.UNAUTHORIZED);
-    if (challenge.attempts >= 5) throw new AppError('OTP_TOO_MANY_ATTEMPTS', HttpStatus.UNAUTHORIZED);
-    if (challenge.code_hash !== sha256(`${mobile}:${code}`)) {
-      await this.prisma.otpChallenge.update({ where: { id: challenge.id }, data: { attempts: { increment: 1 } } });
-      throw new AppError('OTP_INVALID', HttpStatus.UNAUTHORIZED);
-    }
-    await this.prisma.otpChallenge.update({ where: { id: challenge.id }, data: { consumed_at: new Date() } });
+    // Claim one of the 5 attempts before comparing, in one conditional update, so parallel guesses cannot all
+    // pass a check made before any of them was counted.
+    const claimed = await this.prisma.otpChallenge.updateMany({
+      where: { id: challenge.id, consumed_at: null, attempts: { lt: OTP_MAX_ATTEMPTS } },
+      data: { attempts: { increment: 1 } },
+    });
+    if (claimed.count !== 1) throw new AppError('OTP_TOO_MANY_ATTEMPTS', HttpStatus.UNAUTHORIZED);
+    if (challenge.code_hash !== sha256(`${mobile}:${code}`)) throw new AppError('OTP_INVALID', HttpStatus.UNAUTHORIZED);
+    // Only one caller can consume the code: a parallel request with the same code gets OTP_EXPIRED.
+    const consumed = await this.prisma.otpChallenge.updateMany({
+      where: { id: challenge.id, consumed_at: null },
+      data: { consumed_at: new Date() },
+    });
+    if (consumed.count !== 1) throw new AppError('OTP_EXPIRED', HttpStatus.UNAUTHORIZED);
 
     // Only ACTIVE members may use the customer app. A customer user is provisioned on first login.
     const member = await this.prisma.member.findFirst({ where: { mobile, status: 'ACTIVE' }, orderBy: { admission_date: 'asc' } });

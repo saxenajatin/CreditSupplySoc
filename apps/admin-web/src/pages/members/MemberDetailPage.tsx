@@ -586,6 +586,16 @@ function LedgerTab({ m, openPdf }: { m: Member; openPdf: (doc: string, extra?: R
 }
 
 // ── Page ───────────────────────────────────────────────────────────────────
+/** System-written history reasons are stored as SYS:<CODE> (older rows hold the English text); user-entered reasons show as typed. */
+const LEGACY_REASONS: Record<string, string> = {
+  'Application submitted': 'APPLICATION_SUBMITTED', 'Admission approved': 'ADMISSION_APPROVED', 'Application rejected': 'APPLICATION_REJECTED',
+};
+function historyReason(t: (k: string) => string, reason: string | null) {
+  if (!reason) return null;
+  const code = reason.startsWith('SYS:') ? reason.slice(4) : LEGACY_REASONS[reason];
+  return code ? t(`members:systemReasons.${code}`) : reason;
+}
+
 export function MemberDetailPage() {
   const { id = '' } = useParams<{ id: string }>();
   const { t } = useTranslation();
@@ -617,11 +627,12 @@ export function MemberDetailPage() {
         title={<span className="flex items-center gap-3"><AuthImage fileId={m.photoFileId} alt="" className="h-12 w-12 rounded-full object-cover" /><span>{fmt.local(m.fullName, m.fullNameGu)}<span className="ml-2 font-mono text-base text-slate-500">{m.memberNo ?? m.applicationNo}</span></span></span>}
         subtitle={<Badge tone={statusTone(m.status)}>{t(`members:statuses.${m.status}`)}</Badge>}
         actions={<>
+          {can('rd.collect|savings.deposit|loans.repay') && m.status === 'ACTIVE' && <Link to={`/counter?memberId=${m.id}`}><Button>{t('counter:collectPayment')}</Button></Link>}
           {can('members.update') && !['CLOSED', 'REJECTED', 'DECEASED'].includes(m.status) && <Button variant="secondary" onClick={() => setModal('edit')}>{t('common:edit')}</Button>}
           {can('members.status.change') && ['ACTIVE', 'SUSPENDED'].includes(m.status) && <Button variant="secondary" onClick={() => setModal('status')}>{t('members:statusChange')}</Button>}
           {m.memberNo && (
-            <div className="flex items-center gap-1">
-              <Select aria-label={t('members:pdfLanguage')} className="w-auto py-1.5" value={pdfLang} onChange={(e) => setPdfLang(e.target.value)}>
+            <div className="flex min-w-0 flex-wrap items-center gap-1">
+              <Select aria-label={t('members:pdfLanguage')} className="w-auto min-w-0 py-1.5" value={pdfLang} onChange={(e) => setPdfLang(e.target.value)}>
                 <option value="">{t('members:pdfLanguage')}</option>
                 {(['en', 'gu', 'en+gu'] as const).map((l) => <option key={l} value={l}>{t(`settings:docLang.${l}`)}</option>)}
               </Select>
@@ -707,7 +718,7 @@ export function MemberDetailPage() {
             { key: 'd', header: t('members:effectiveDate'), render: (h: any) => fmt.date(h.effectiveDate) },
             { key: 'f', header: t('members:fromStatus'), render: (h: any) => (h.fromStatus ? t(`members:statuses.${h.fromStatus}`) : '—') },
             { key: 't', header: t('members:toStatus'), render: (h: any) => t(`members:statuses.${h.toStatus}`) },
-            { key: 'r', header: t('common:reason'), render: (h: any) => h.reason },
+            { key: 'r', header: t('common:reason'), render: (h: any) => historyReason(t, h.reason) },
             { key: 'a', header: t('users:when'), render: (h: any) => fmt.dateTime(h.changedAt) },
           ]} />
         </Card>

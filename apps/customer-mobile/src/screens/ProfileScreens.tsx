@@ -3,7 +3,8 @@ import { Image, Linking, View } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import * as ImagePicker from 'expo-image-picker';
-import { nomineesReplaceSchema } from '@cssl/shared-validation';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import { formErrorMap, nomineesReplaceSchema } from '@cssl/shared-validation';
 import { Badge, Banner, Button, Card, Empty, ErrorView, Field, Input, ListItem, Loading, Row, Screen, SectionTitle, Text, colors } from '../components/ui';
 import { api, authHeaders } from '../lib/api';
 import { API_URL } from '../lib/config';
@@ -15,7 +16,8 @@ import { evenShares, nomineeShareTotal, parseDisplayDate, toDisplayDate } from '
 import type { StackProps } from '../navigation';
 import { useSubmit } from './shared';
 
-const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+/** Longest side of the uploaded profile photo, in pixels. */
+const PHOTO_MAX_PX = 1024;
 
 function Photo({ fileId, size = 96 }: { fileId: string | null; size?: number }) {
   const box = { width: size, height: size, borderRadius: size / 2, backgroundColor: colors.brandLight };
@@ -42,8 +44,13 @@ export function ProfileScreen({ navigation }: StackProps<'Profile'>) {
     const r = source === 'camera' ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
     if (r.canceled || !r.assets[0]) return;
     const asset = r.assets[0];
-    const type = asset.mimeType && PHOTO_TYPES.includes(asset.mimeType) ? asset.mimeType : 'image/jpeg';
-    await api.upload('/customers/me/photo', { uri: asset.uri, name: asset.fileName ?? 'photo.jpg', type });
+    // A phone camera photo cropped square is ~12 MP and several MB: over the API's 5 MB limit and slow on mobile data.
+    // Scale it down to a profile-photo size and re-encode as JPEG (a few hundred KB) before uploading.
+    const ctx = ImageManipulator.manipulate(asset.uri);
+    if (asset.width > PHOTO_MAX_PX) ctx.resize({ width: PHOTO_MAX_PX });
+    const image = await ctx.renderAsync();
+    const small = await image.saveAsync({ compress: 0.8, format: SaveFormat.JPEG });
+    await api.upload('/customers/me/photo', { uri: small.uri, name: 'photo.jpg', type: 'image/jpeg' });
     await qc.invalidateQueries({ queryKey: ['profile'] });
   });
 
@@ -142,7 +149,7 @@ export function NomineesScreen({ navigation }: StackProps<'Nominees'>) {
         name: r.name.trim(), nameGu: r.nameGu.trim() || null, relationship: r.relationship.trim(), birthDate: dates[i], sharePercent: r.sharePercent.trim(),
         mobile: r.mobile.trim() || null, address: r.address.trim() || null, guardianName: r.guardianName.trim() || null, guardianRelation: r.guardianRelation.trim() || null,
       })),
-    });
+    }, { errorMap: formErrorMap });
     if (!parsed.success) return setError([...new Set(parsed.error.issues.map((x) => t(x.message.includes(':') ? x.message : `validation:${x.message}`)))].join('\n'));
     if (parsed.data.nominees.length && !total.ok) return setError(t('customer:nominees.totalMustBe100', { total: total.total }));
     void run(async () => {

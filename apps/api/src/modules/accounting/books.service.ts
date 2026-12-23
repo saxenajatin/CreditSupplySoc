@@ -225,8 +225,7 @@ export class BooksService {
   async dayBook(p: Principal, q: { from: string; to: string; branchId?: string | null; page: number; pageSize: number }) {
     if (q.branchId) this.access.assert(p, PERM, { branchId: q.branchId });
     const where: Prisma.VoucherWhereInput = {
-      ...this.access.branchFilter(p, PERM),
-      ...(q.branchId ? { branch_id: q.branchId } : {}),
+      ...this.access.branchWhere(p, PERM, q.branchId),
       value_date: { gte: toDbDate(q.from), lte: toDbDate(q.to) },
     };
     const [vouchers, total, sum] = await Promise.all([

@@ -1,4 +1,4 @@
-import { forwardRef, type ComponentRef, type ReactNode } from 'react';
+import { forwardRef, type ComponentRef, type ReactNode, type Ref } from 'react';
 import {
   ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text as RNText, TextInput, View,
   type StyleProp, type TextInputProps, type TextProps, type TextStyle, type ViewStyle,
@@ -33,14 +33,16 @@ export function Title({ children, style }: { children: ReactNode; style?: StyleP
   return <Text weight="bold" style={[{ fontSize: 20, marginBottom: 8 }, style]}>{children}</Text>;
 }
 
-export function Screen({ children, scroll = true, refreshing, onRefresh, padded = true }: {
+export function Screen({ children, scroll = true, refreshing, onRefresh, padded = true, scrollRef }: {
   children: ReactNode; scroll?: boolean; refreshing?: boolean; onRefresh?: () => void; padded?: boolean;
+  /** Lets a form scroll to a field, e.g. the first one with an error. */
+  scrollRef?: Ref<ComponentRef<typeof ScrollView>>;
 }) {
   const insets = useSafeAreaInsets();
   const style = [{ padding: padded ? 16 : 0, paddingBottom: (padded ? 16 : 0) + insets.bottom }];
   if (!scroll) return <View style={[{ flex: 1, backgroundColor: colors.bg }, ...style]}>{children}</View>;
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: colors.bg }} contentContainerStyle={style} keyboardShouldPersistTaps="handled"
+    <ScrollView ref={scrollRef} style={{ flex: 1, backgroundColor: colors.bg }} contentContainerStyle={style} keyboardShouldPersistTaps="handled"
       refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} /> : undefined}>
       {children}
     </ScrollView>

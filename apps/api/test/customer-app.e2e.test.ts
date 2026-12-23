@@ -7,6 +7,9 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { addDays, addMonths, startOfMonth } from '@cssl/financial-engine';
 import { createFinancialYear, toDbDate } from '@cssl/database';
+import Decimal from 'decimal.js';
+import { formatCurrency } from '@cssl/i18n';
+import { PdfService } from '../src/modules/documents/pdf.service';
 import { api, bootstrap, login, memberInput, setRules, staff, TestCtx } from './helpers';
 
 type Api = ReturnType<typeof api>;
@@ -289,7 +292,12 @@ describe('read-only financial views match the staff views of the same accounts',
   it('savings: details and statement equal the staff statement, with a date range', async () => {
     const detail = await me.get(`/customers/me/savings/${savingsId}`);
     const staffDetail = await manager.get(`/savings/accounts/${savingsId}`);
-    expect(detail.body).toMatchObject({ balance: staffDetail.body.balance, accruedInterest: staffDetail.body.accruedInterest, interestRate: '4' });
+    // The app formats accruedInterest as money: it must stay a string (or null), not the staff accrual object.
+    expect(detail.body).toMatchObject({
+      balance: staffDetail.body.balance, interestRate: '4',
+      accruedInterest: staffDetail.body.accruedInterest?.amount ?? null, accruedFrom: staffDetail.body.accruedInterest?.fromDate ?? null,
+    });
+    expect(detail.body.accruedInterest === null || typeof detail.body.accruedInterest === 'string').toBe(true);
     expect(detail.body.pendingApprovals).toBeUndefined();
     expect(detail.body.createdBy).toBeUndefined();
 
@@ -389,6 +397,52 @@ describe('read-only financial views match the staff views of the same accounts',
     expect((await me.get(`/customers/me/loans/${loanId}/pdf/closure-certificate`)).body.code).toBe('CUSTOMER_DOCUMENT_NOT_AVAILABLE');
     expect((await me.get(`/customers/me/loans/${loanId}/pdf/sanction-letter`)).status).toBe(404);
     expect((await me.get(`/customers/me/savings/${savingsId}/pdf/passbook`)).status).toBe(404);
+    expect((await me.get(`/customers/me/fd/${fdId}/pdf/passbook`)).status).toBe(404);
+  }, 120_000);
+
+  it('statement PDFs of RD, FD and loan: opening, period lines and closing come from the stored rows', async () => {
+    const pdf = ctx.app.get(PdfService);
+    const spy = jest.spyOn(pdf, 'render');
+    const society = await ctx.prisma.society.findFirstOrThrow();
+    const money = (v: { toFixed(n: number): string }) => formatCurrency(v.toFixed(2), { lang: 'en', numerals: society.gujarati_numerals ? 'gujr' : 'latn' });
+    const html = async (url: string) => {
+      spy.mockClear();
+      const res = await me.get(url);
+      expect(res.status).toBe(200);
+      expect(res.headers['content-type']).toBe('application/pdf');
+      expect(spy).toHaveBeenCalledTimes(1);
+      return spy.mock.calls[0][0] as string;
+    };
+    try {
+      // Loan from the month after disbursement: the disbursement is before the period, so it is the opening position.
+      const [disb, repay] = await ctx.prisma.loanTransaction.findMany({ where: { account_id: loanId }, orderBy: [{ value_date: 'asc' }, { posted_at: 'asc' }] });
+      const loan = await html(`/customers/me/loans/${loanId}/pdf/statement?lang=en&from=${addMonths(D0, 1)}&to=${ctx.today}`);
+      expect(loan).toContain('Loan Statement');
+      expect(loan).toMatch(new RegExp(`Opening principal outstanding</span></b></td><td class="num">${money(disb.principal_after).replace(/[.]/g, '\\.')}<`));
+      expect(loan).toMatch(new RegExp(`Closing principal outstanding</span></b></td><td class="num">${money(repay.principal_after).replace(/[.]/g, '\\.')}<`));
+      expect(loan).toContain('>Repayment<');
+      expect(loan).not.toContain('>Disbursement<');
+      // The whole loan by default: the disbursement shows the loan amount, and the opening is zero.
+      const whole = await html(`/customers/me/loans/${loanId}/pdf/statement?lang=en`);
+      expect(whole).toContain('>Disbursement<');
+      expect(whole).toContain(money(disb.principal));
+
+      const rdRow = await ctx.prisma.rdTransaction.findFirstOrThrow({ where: { account_id: rdId } });
+      const rd = await html(`/customers/me/rd/${rdId}/pdf/statement?lang=en`);
+      expect(rd).toContain('Recurring Deposit Statement');
+      expect(rd).toContain('Installment collected');
+      expect(rd).toMatch(new RegExp(`Closing balance</span></b></td><td class="num">${money(rdRow.balance_after).replace(/[.]/g, '\\.')}<`));
+      // A period before the collection: no lines, both balances zero.
+      const empty = await html(`/customers/me/rd/${rdId}/pdf/statement?lang=en&from=${addDays(D0, -40)}&to=${addDays(D0, -35)}`);
+      expect(empty).toContain('No transactions in this period.');
+
+      const fd = await html(`/customers/me/fd/${fdId}/pdf/statement?lang=en%2Bgu`);
+      expect(fd).toContain('Fixed Deposit Statement');
+      expect(fd).toContain('ફિક્સ્ડ ડિપોઝિટ');
+      expect(fd).toContain(money(new Decimal(50000)));
+    } finally {
+      spy.mockRestore();
+    }
   }, 120_000);
 });
 
@@ -397,7 +451,7 @@ describe("a member never sees another member's data", () => {
     for (const url of [
       `/customers/me/savings/${savingsId}`, `/customers/me/savings/${savingsId}/statement`, `/customers/me/rd/${rdId}`, `/customers/me/fd/${fdId}`,
       `/customers/me/loans/${loanId}`, `/customers/me/loans/${loanId}/transactions`, `/customers/me/receipts/${collectionId}/pdf`,
-      `/customers/me/savings/${savingsId}/pdf/statement`,
+      `/customers/me/savings/${savingsId}/pdf/statement`, `/customers/me/rd/${rdId}/pdf/statement`, `/customers/me/loans/${loanId}/pdf/statement`,
     ]) {
       expect((await other.get(url)).status).toBe(404);
     }

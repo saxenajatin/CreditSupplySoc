@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import * as Crypto from 'expo-crypto';
-import { CLOSABLE_ACCOUNT_TYPES, SERVICE_REQUEST_TYPES, serviceRequestCreateSchema } from '@cssl/shared-validation';
+import { CLOSABLE_ACCOUNT_TYPES, SERVICE_REQUEST_TYPES, formErrorMap, serviceRequestCreateSchema } from '@cssl/shared-validation';
 import { Badge, Banner, Button, Card, Empty, ErrorView, Field, Input, ListItem, Loading, Row, Screen, SectionTitle, Text, colors } from '../components/ui';
 import { api } from '../lib/api';
 import { useAccounts, useRequest, useRequests, type ServiceRequest, type ServiceRequestDetail } from '../lib/data';
@@ -91,7 +91,7 @@ export function NewRequestScreen({ route, navigation }: StackProps<'NewRequest'>
       subject: subject.trim(),
       description: description.trim(),
     };
-    const parsed = serviceRequestCreateSchema.safeParse(body);
+    const parsed = serviceRequestCreateSchema.safeParse(body, { errorMap: formErrorMap });
     if (!parsed.success) {
       return setError([...new Set(parsed.error.issues.map((i) => t(i.message.includes(':') ? i.message : `validation:${i.message}`)))].join('\n'));
     }

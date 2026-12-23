@@ -24,6 +24,10 @@ describe('dates', () => {
     expect(periodRange('fy', '2026-12-04')).toEqual({ from: '2026-04-01', to: '2026-12-04' });
     expect(periodRange('fy', '2027-02-10')).toEqual({ from: '2026-04-01', to: '2027-02-10' });
     expect(periodRange('fy', '2026-04-01')).toEqual({ from: '2026-04-01', to: '2026-04-01' });
+    // The whole previous financial year, whatever the day.
+    expect(periodRange('lastFy', '2026-12-04')).toEqual({ from: '2025-04-01', to: '2026-03-31' });
+    expect(periodRange('lastFy', '2027-03-31')).toEqual({ from: '2025-04-01', to: '2026-03-31' });
+    expect(periodRange('lastFy', '2027-04-01')).toEqual({ from: '2026-04-01', to: '2027-03-31' });
   });
 
   it('reads DD/MM/YYYY input and rejects impossible dates', () => {

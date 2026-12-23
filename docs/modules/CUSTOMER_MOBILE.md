@@ -15,12 +15,12 @@ society allows it) and their own service requests.
 | Sign in | Mobile number → 6-digit one-time code (OTP); a PIN (4–6 digits) and optional fingerprint unlock the app afterwards; the app locks after 2 minutes in the background; 5 wrong PINs remove the session from the phone |
 | Home | Total deposits (savings + RD + FD incl. interest waiting to be paid out), loans outstanding, share capital; RD overdue and loan past-due warnings; deposits maturing in the next 90 days; quick links |
 | Accounts | Savings, RD, FD and loan accounts (active, matured, frozen and closed) and share capital |
-| Savings | Balance, rate, minimum balance, interest earned so far; statement for this month / 3 / 6 months / this financial year with opening and closing balance; statement PDF |
-| RD | Balance, installments paid, maturity, dues now, late fee payable, default flag; installment schedule with status; transactions; passbook PDF |
-| FD | Principal, rate, interest type and payout, maturity amount, interest posted / paid / payable, TDS; payout schedule; transactions; FD receipt PDF |
-| Loan | Outstanding principal, dues now, overdue principal / interest, penal, charges, advance, next installment; schedule with days past due; transactions; closure certificate PDF once the loan is closed. **View only** (loans are applied for and sanctioned at the branch by staff in the admin web) |
+| Savings | Balance, rate, minimum balance, interest earned so far; statement for this month / 3 / 6 months / this financial year / last financial year with opening and closing balance; statement PDF |
+| RD | Balance, installments paid, maturity, dues now, late fee payable, default flag; installment schedule with status; transactions for a period; statement PDF for the period; passbook PDF |
+| FD | Principal, rate, interest type and payout, maturity amount, interest posted / paid / payable, TDS; payout schedule; transactions for a period; statement PDF for the period; FD receipt PDF |
+| Loan | Outstanding principal, dues now, overdue principal / interest, penal, charges, advance, next installment; schedule with days past due; transactions for a period; statement PDF for the period; closure certificate PDF once the loan is closed. **View only** (loans are applied for and sanctioned at the branch by staff in the admin web) |
 | Receipts | Receipts given by field agents (posted, or awaiting verification of a digital payment), with the agent's name; the receipt PDF can be shared |
-| Statement | Member statement across all accounts (member ledger) as a PDF for a chosen period |
+| Statements | One period for everything: the member statement across all accounts (member ledger) PDF, and every savings / RD / FD / loan account listed with its own statement PDF (tap to open the account) |
 | Maturities | All open deposits by maturity date, matured ones first |
 | Profile and KYC | Personal details, contacts, addresses, PAN and Aadhaar **masked**, KYC documents with verification status and expiry (no document images), nominees, photo |
 | Nominees | Add / change / remove up to 5 nominees; shares must total 100 % (decimal arithmetic); guardian for a minor. Saved at once, no staff approval (when the society allows it) |
@@ -61,7 +61,7 @@ active / frozen / closed; RD and FD: active / matured / closed; loans: active / 
 cancelled ones are hidden and answer 404). It then calls the **same module service** the admin web uses, with a
 synthetic read-only principal holding only the view permission for that account's branch, and returns a whitelist
 of fields (no guarantors, assessments, internal remarks or staff ids). `apps/api/test/customer-app.e2e.test.ts`
-(25 tests) asserts that balances, positions, schedules and statements equal what staff see for the same account,
+(26 tests) asserts that balances, positions, schedules and statements equal what staff see for the same account,
 that another member's account answers 404, that customers cannot reach staff endpoints (and staff cannot reach
 customer ones), and that no customer call can change a balance.
 
@@ -78,7 +78,8 @@ customer ones), and that no customer call can change a balance.
 | GET | `rd/:id`, `rd/:id/transactions?from&to` | Position and schedule as the engine computes them |
 | GET | `fd/:id`, `fd/:id/transactions?from&to` | |
 | GET | `loans/:id`, `loans/:id/transactions?from&to` | |
-| GET | `savings/:id/pdf/statement`, `rd/:id/pdf/passbook`, `fd/:id/pdf/receipt`, `loans/:id/pdf/closure-certificate` | `lang=en|gu|en+gu`; the certificate only for a closed loan (`CUSTOMER_DOCUMENT_NOT_AVAILABLE`) |
+| GET | `{savings,rd,fd,loans}/:id/pdf/statement?from&to` | Period statement of any account: opening and closing position (balance; FD also interest payable; loan principal outstanding) read from the stored rows, and the period's transactions. `from` defaults to the opening / disbursement date, `to` to today |
+| GET | `rd/:id/pdf/passbook`, `fd/:id/pdf/receipt`, `loans/:id/pdf/closure-certificate` | `lang=en|gu|en+gu` (all PDFs); the certificate only for a closed loan (`CUSTOMER_DOCUMENT_NOT_AVAILABLE`) |
 | GET | `pdf/statement?from&to` | Member ledger PDF |
 | GET | `receipts`, `receipts/:id/pdf` | Agent receipts |
 | GET / POST | `service-requests`, `service-requests/:id`, `:id/messages`, `:id/cancel` | Create, message and cancel take an `Idempotency-Key` |

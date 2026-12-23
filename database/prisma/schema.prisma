@@ -1292,6 +1292,7 @@ model Member {
   loan_guarantees LoanGuarantor[]
   agent_allocations AgentAllocation[]
   agent_collections AgentCollection[]
+  counter_receipts  CounterReceipt[]
   service_requests  ServiceRequest[]
 
   @@unique([application_no], map: "cssl_uq_members_application_no")
@@ -2662,4 +2663,56 @@ model ReportTemplate {
 
   @@unique([code], map: "cssl_uq_report_templates_code")
   @@map("cssl_report_templates")
+}
+
+/// Counter (branch) collection: a member pays at the branch, staff post it to one or more of the member's RD, loan and
+/// savings accounts in one go, and the member is handed one receipt. No agent is involved; cash goes to the branch
+/// cash account, other modes to the society's bank. Append-only: posted receipts never change.
+model CounterReceipt {
+  id              String      @id(map: "cssl_pk_counter_receipts") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  receipt_no      String      @db.VarChar(40)
+  /// Random token printed as a QR code on the receipt (public verification).
+  verify_token    String      @db.VarChar(64)
+  branch_id       String      @db.Uuid
+  member_id       String      @db.Uuid
+  value_date      DateTime    @db.Date
+  payment_mode    PaymentMode
+  payment_ref     String?     @db.VarChar(100)
+  bank_account_id String?     @db.Uuid
+  total_amount    Decimal     @db.Decimal(18, 2)
+  line_count      Int
+  remarks         String?     @db.Text
+  posted_at       DateTime    @default(now()) @db.Timestamptz(6)
+  created_by      String      @db.Uuid
+
+  member Member               @relation(fields: [member_id], references: [id], map: "cssl_fk_counter_receipts_member_id")
+  lines  CounterReceiptLine[]
+
+  @@unique([receipt_no], map: "cssl_uq_counter_receipts_receipt_no")
+  @@unique([verify_token], map: "cssl_uq_counter_receipts_verify_token")
+  @@index([member_id, value_date], map: "cssl_idx_counter_receipts_member_value_date")
+  @@index([branch_id, value_date], map: "cssl_idx_counter_receipts_branch_value_date")
+  @@map("cssl_counter_receipts")
+}
+
+/// One account paid on a counter receipt, with the account transaction and voucher it posted.
+model CounterReceiptLine {
+  id            String           @id(map: "cssl_pk_counter_receipt_lines") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  receipt_id    String           @db.Uuid
+  line_no       Int
+  account_type  AgentAccountType
+  account_id    String           @db.Uuid
+  amount        Decimal          @db.Decimal(18, 2)
+  /// RD late fee collected with the installment (society income).
+  late_fee      Decimal          @default(0) @db.Decimal(18, 2)
+  source_txn_id String           @db.Uuid
+  voucher_id    String           @db.Uuid
+
+  receipt CounterReceipt @relation(fields: [receipt_id], references: [id], map: "cssl_fk_counter_receipt_lines_receipt_id")
+
+  @@unique([receipt_id, line_no], map: "cssl_uq_counter_receipt_lines_receipt_line")
+  @@unique([receipt_id, account_type, account_id], map: "cssl_uq_counter_receipt_lines_receipt_account")
+  @@index([account_type, account_id], map: "cssl_idx_counter_receipt_lines_account")
+  @@index([voucher_id], map: "cssl_idx_counter_receipt_lines_voucher_id")
+  @@map("cssl_counter_receipt_lines")
 }

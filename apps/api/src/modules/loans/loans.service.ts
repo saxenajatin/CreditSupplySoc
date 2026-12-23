@@ -27,6 +27,7 @@ import { Principal } from '../rbac/principal';
 import { AccessService } from '../rbac/access.service';
 import { ApprovalsService } from '../approvals/approvals.service';
 import { AuditService } from '../audit/audit.service';
+import { StorageService } from '../files/storage.service';
 import { SettingsService } from '../settings/settings.service';
 import { SocietyClock } from '../society/society-clock.service';
 import { MembersService } from '../members/members.service';
@@ -61,6 +62,7 @@ export class LoansService implements OnModuleInit {
     private readonly clock: SocietyClock,
     private readonly members: MembersService,
     private readonly servicing: LoanServicingService,
+    private readonly storage: StorageService,
   ) {}
 
   onModuleInit() {
@@ -126,6 +128,11 @@ export class LoansService implements OnModuleInit {
   async features() {
     const today = await this.clock.today();
     return (await this.settings.find('loan.features', today)) ?? { goldLoansEnabled: false, collateralLoansEnabled: false };
+  }
+
+  async assetClasses() {
+    const c = await this.settings.find('loan.classification', await this.clock.today());
+    return (c?.buckets ?? []).map((b) => ({ code: b.code, label: b.label, label_gu: b.labelGu ?? null, npa: b.npa }));
   }
 
   private async activeProduct(db: Db, id: string, asOf: string, branchId: string) {
@@ -247,16 +254,15 @@ export class LoansService implements OnModuleInit {
   }
 
   // ── Securities ────────────────────────────────────────────────────────────
-  private async assertLoanFile(fileId: string) {
-    const f = await this.prisma.storedFile.findUnique({ where: { id: fileId } });
-    if (!f || f.purpose !== 'loan-document') throw new AppError('FILE_TYPE_NOT_ALLOWED', HttpStatus.UNPROCESSABLE_ENTITY);
+  private async assertLoanFile(p: Principal, fileId: string) {
+    await this.storage.assertAttachable(fileId, 'loan-document', p.userId);
   }
 
   async addSecurity(p: Principal, id: string, dto: LoanSecurityInput) {
     const a = await this.loadFor(p, id, 'loans.apply', ['APPLIED']);
     if (a.category === 'PERSONAL') throw new AppError('LOAN_SECURITY_NOT_ALLOWED', HttpStatus.UNPROCESSABLE_ENTITY, { reason: 'CATEGORY' });
     if (a.category === 'GOLD' && dto.securityType !== 'GOLD') throw new AppError('LOAN_SECURITY_NOT_ALLOWED', HttpStatus.UNPROCESSABLE_ENTITY, { reason: 'TYPE' });
-    if (dto.fileId) await this.assertLoanFile(dto.fileId);
+    if (dto.fileId) await this.assertLoanFile(p, dto.fileId);
     const row = await this.prisma.loanCollateral.create({
       data: {
         account_id: id, security_type: dto.securityType, description: dto.description, reference_no: dto.referenceNo ?? null,
@@ -281,7 +287,7 @@ export class LoansService implements OnModuleInit {
   // ── Documents (maker-checker verification) ────────────────────────────────
   async addDocument(p: Principal, id: string, dto: LoanDocumentInput) {
     const a = await this.loadFor(p, id, 'loans.apply', PRE_DISBURSEMENT);
-    await this.assertLoanFile(dto.fileId);
+    await this.assertLoanFile(p, dto.fileId);
     return this.prisma.loanDocument.create({
       data: { account_id: a.id, document_type: dto.documentType, file_id: dto.fileId, remarks: dto.remarks ?? null, uploaded_by: p.userId },
     });
@@ -525,8 +531,7 @@ export class LoansService implements OnModuleInit {
   async list(p: Principal, q: LoanListQuery) {
     const term = q.q?.trim();
     const where: Prisma.LoanAccountWhereInput = {
-      ...this.access.branchFilter(p, 'loans.view'),
-      ...(q.branchId ? { branch_id: q.branchId } : {}),
+      ...this.access.branchWhere(p, 'loans.view', q.branchId),
       ...(q.productId ? { product_id: q.productId } : {}),
       ...(q.memberId ? { member_id: q.memberId } : {}),
       ...(q.status ? { status: q.status as LoanAccount['status'] } : {}),
@@ -634,8 +639,7 @@ export class LoansService implements OnModuleInit {
     if (q.branchId) this.access.assert(p, 'loans.view', { branchId: q.branchId });
     const accounts = await this.prisma.loanAccount.findMany({
       where: {
-        ...this.access.branchFilter(p, 'loans.view'),
-        ...(q.branchId ? { branch_id: q.branchId } : {}),
+        ...this.access.branchWhere(p, 'loans.view', q.branchId),
         ...(q.productId ? { product_id: q.productId } : {}),
         status: 'ACTIVE',
         disbursement_date: { lte: toDbDate(asOf) },
@@ -681,7 +685,7 @@ export class LoansService implements OnModuleInit {
     if (q.branchId) this.access.assert(p, 'loans.view', { branchId: q.branchId });
     return this.prisma.loanGuarantor.findMany({
       where: {
-        account: { ...this.access.branchFilter(p, 'loans.view'), ...(q.branchId ? { branch_id: q.branchId } : {}) },
+        account: { ...this.access.branchWhere(p, 'loans.view', q.branchId) },
         ...(q.memberId ? { guarantor_member_id: q.memberId } : {}),
         status: (q.status as 'ACTIVE' | 'RELEASED' | 'REMOVED' | undefined) ?? 'ACTIVE',
       },
@@ -704,7 +708,7 @@ export class LoansService implements OnModuleInit {
     if (q.branchId) this.access.assert(p, 'loans.view', { branchId: q.branchId });
     const rows = await this.prisma.loanCollateral.findMany({
       where: {
-        account: { ...this.access.branchFilter(p, 'loans.view'), ...(q.branchId ? { branch_id: q.branchId } : {}) },
+        account: { ...this.access.branchWhere(p, 'loans.view', q.branchId) },
         status: (q.status as 'ACTIVE' | 'RELEASED' | 'REMOVED' | undefined) ?? 'ACTIVE',
         ...(q.securityType ? { security_type: q.securityType as 'GOLD' } : {}),
       },

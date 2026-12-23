@@ -115,6 +115,35 @@ export function issueToKey(issue: z.ZodIssue): { code: string; params?: Record<s
   }
 }
 
+/**
+ * Zod error map for client-side forms: every issue a schema gives no message for becomes a `validation:*` key, so
+ * Zod's built-in English text ("Invalid enum value…", "String must contain…") never reaches the screen. A message set
+ * on the schema still wins. Forms show these keys without params, so none of them takes any.
+ * Use: `zodResolver(schema, { errorMap: formErrorMap })` or `schema.safeParse(value, { errorMap: formErrorMap })`.
+ */
+export const formErrorMap: z.ZodErrorMap = (issue, ctx) => {
+  const empty = ctx.data === undefined || ctx.data === null || ctx.data === '';
+  const key = (k: string) => ({ message: `validation:${k}` });
+  switch (issue.code) {
+    case 'invalid_type':
+      return key(empty ? 'required' : 'invalid');
+    case 'invalid_enum_value':
+    case 'invalid_union_discriminator':
+      return key(empty ? 'required' : 'invalidOption');
+    case 'too_small':
+      if ((issue.type === 'string' || issue.type === 'array') && Number(issue.minimum) <= 1) return key('required');
+      return key(issue.type === 'string' ? 'tooShort' : issue.type === 'array' ? 'required' : 'tooSmall');
+    case 'too_big':
+      return key(issue.type === 'string' ? 'tooLong' : issue.type === 'array' ? 'tooMany' : 'tooLarge');
+    case 'invalid_string':
+      return key(issue.validation === 'email' ? 'email' : issue.validation === 'uuid' ? 'uuid' : 'invalid');
+    case 'invalid_date':
+      return key('date');
+    default:
+      return key('invalid');
+  }
+};
+
 /** Exact comparison of two zAmount strings (up to 2 decimals) using integer paise — never floating point. */
 export function compareAmounts(a: string, b: string): number {
   const paise = (v: string) => {

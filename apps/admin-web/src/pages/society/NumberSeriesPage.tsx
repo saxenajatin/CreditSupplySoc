@@ -44,7 +44,13 @@ function SeriesForm({ s, onDone }: { s: Series; onDone: () => void }) {
 }
 
 export function NumberSeriesPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  // A seeded description (unchanged English default) shows in the current language; an edited one shows as entered.
+  const seriesDescription = (s: Series) => {
+    const key = `settings:seriesNames.${s.code}`;
+    if (!i18n.exists(key)) return s.description;
+    return !s.description || s.description === i18n.t(key, { lng: 'en' }) ? t(key) : s.description;
+  };
   const can = useAuth((s) => s.can);
   const q = useQuery({ queryKey: ['number-series'], queryFn: () => api.get<Series[]>('/number-series') });
   const [editing, setEditing] = useState<Series | null>(null);
@@ -58,7 +64,7 @@ export function NumberSeriesPage() {
         onRowClick={can('numberSeries.manage') ? setEditing : undefined}
         columns={[
           { key: 'code', header: t('common:code'), render: (s) => <span className="font-mono">{s.code}</span> },
-          { key: 'desc', header: t('common:description'), render: (s) => s.description },
+          { key: 'desc', header: t('common:description'), render: (s) => seriesDescription(s) },
           { key: 'tpl', header: t('settings:template'), render: (s) => <span className="font-mono">{s.template}</span> },
           { key: 'reset', header: t('settings:resetYearly'), render: (s) => (s.resetYearly ? t('common:yes') : t('common:no')) },
           { key: 'branch', header: t('settings:perBranch'), render: (s) => (s.perBranch ? t('common:yes') : t('common:no')) },

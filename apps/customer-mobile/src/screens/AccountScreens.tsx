@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Badge, Banner, Button, Card, Empty, ErrorView, ListItem, Loading, Row, Screen, Segmented, Text } from '../components/ui';
+import { Badge, Banner, Button, Card, Empty, ErrorView, ListItem, Loading, Row, Screen, SectionTitle, Segmented, Text } from '../components/ui';
 import { api } from '../lib/api';
 import {
   useAccounts, useFd, useFdTxns, useLoan, useLoanTxns, useRd, useRdTxns, useSavings, useSavingsStatement, useShares, type Paged, type Receipt,
@@ -55,6 +55,18 @@ function RequestLinks({ type, id, status, navigate }: {
   );
 }
 
+/** The account's statement PDF for the chosen period (opening, transactions, closing), in the app's language. */
+function StatementPdf({ path, accountNo, range }: { path: string; accountNo: string; range: { from: string; to: string } }) {
+  const { t } = useTranslation();
+  const fmt = useFmt();
+  return (
+    <Card>
+      <Text muted style={{ marginBottom: 8 }}>{t('customer:accounts.statementPeriod', { from: fmt.date(range.from), to: fmt.date(range.to) })}</Text>
+      <PdfButton path={path} name={`statement-${accountNo}-${range.from}-${range.to}`} query={range} title={t('customer:accounts.downloadStatement')} />
+    </Card>
+  );
+}
+
 // ── Savings ───────────────────────────────────────────────────────────────
 export function SavingsScreen({ route, navigation }: StackProps<'Savings'>) {
   const { t } = useTranslation();
@@ -87,7 +99,8 @@ export function SavingsScreen({ route, navigation }: StackProps<'Savings'>) {
                 <Row label={t('customer:accounts.closing')} value={fmt.money(st.data.closing)} bold />
               </>
             )}
-            <PdfButton path={`/customers/me/savings/${id}/pdf/statement`} name={`statement-${a.accountNo}`} query={range} />
+            <PdfButton path={`/customers/me/savings/${id}/pdf/statement`} name={`statement-${a.accountNo}-${range.from}-${range.to}`} query={range}
+              title={t('customer:accounts.downloadStatement')} />
           </Card>
           {st.data && !st.data.lines.length && <Empty text={t('customer:accounts.noTransactions')} />}
           {st.data?.lines.map((l) => (
@@ -111,6 +124,7 @@ export function RdScreen({ route, navigation }: StackProps<'Rd'>) {
   const { range, picker } = usePeriod('fy');
   const q = useRd(id);
   const tx = useRdTxns(id, range);
+  const statementPath = `/customers/me/rd/${id}/pdf/statement`;
   const a = q.data;
   const p = a?.position;
   return (
@@ -166,6 +180,7 @@ export function RdScreen({ route, navigation }: StackProps<'Rd'>) {
           {tab === 'transactions' && (
             <>
               {picker}
+              <StatementPdf path={statementPath} accountNo={a.accountNo} range={range} />
               {tx.data && !tx.data.length && <Empty text={t('customer:accounts.noTransactions')} />}
               {tx.data?.map((l) => (
                 <TxnRow key={l.id} title={t(`rd:txnTypes.${l.txnType}`)} date={fmt.date(l.valueDate)} amount={fmt.money(l.amount)}
@@ -189,6 +204,7 @@ export function FdScreen({ route, navigation }: StackProps<'Fd'>) {
   const { range, picker } = usePeriod('fy');
   const q = useFd(id);
   const tx = useFdTxns(id, range);
+  const statementPath = `/customers/me/fd/${id}/pdf/statement`;
   const a = q.data;
   const p = a?.position;
   return (
@@ -243,6 +259,7 @@ export function FdScreen({ route, navigation }: StackProps<'Fd'>) {
           {tab === 'transactions' && (
             <>
               {picker}
+              <StatementPdf path={statementPath} accountNo={a.accountNo} range={range} />
               {tx.data && !tx.data.length && <Empty text={t('customer:accounts.noTransactions')} />}
               {tx.data?.map((l) => (
                 <TxnRow key={l.id} title={t(`fd:txnTypes.${l.txnType}`)} date={fmt.date(l.valueDate)} amount={fmt.money(l.amount)}
@@ -265,6 +282,7 @@ export function LoanScreen({ route, navigation }: StackProps<'Loan'>) {
   const { range, picker } = usePeriod('fy');
   const q = useLoan(id);
   const tx = useLoanTxns(id, range);
+  const statementPath = `/customers/me/loans/${id}/pdf/statement`;
   const a = q.data;
   const p = a?.position;
   return (
@@ -329,6 +347,7 @@ export function LoanScreen({ route, navigation }: StackProps<'Loan'>) {
           {tab === 'transactions' && (
             <>
               {picker}
+              <StatementPdf path={statementPath} accountNo={a.accountNo} range={range} />
               {tx.data && !tx.data.length && <Empty text={t('customer:accounts.noTransactions')} />}
               {tx.data?.map((l) => (
                 <TxnRow key={l.id} title={t(`loans:txnTypes.${l.txnType}`)} date={fmt.date(l.valueDate)} amount={fmt.money(l.amount)}
@@ -388,20 +407,56 @@ export function MaturitiesScreen({ navigation }: StackProps<'Maturities'>) {
   );
 }
 
-// ── Member statement (all accounts) ───────────────────────────────────────
-export function StatementScreen() {
+// ── Statements: every account's, and the member statement (all accounts) ──
+const STATEMENT_GROUPS = [
+  { key: 'savings', path: 'savings', screen: 'Savings', title: 'terms:savingsAccount', ns: 'savings' },
+  { key: 'rd', path: 'rd', screen: 'Rd', title: 'terms:recurringDeposit', ns: 'rd' },
+  { key: 'fd', path: 'fd', screen: 'Fd', title: 'terms:fixedDeposit', ns: 'fd' },
+  { key: 'loans', path: 'loans', screen: 'Loan', title: 'terms:loan', ns: 'loans' },
+] as const;
+
+export function StatementScreen({ navigation }: StackProps<'Statement'>) {
   const { t } = useTranslation();
   const { range, picker } = usePeriod('fy');
   const fmt = useFmt();
+  const q = useAccounts();
+  const a = q.data;
   return (
-    <Screen>
+    <Detail queries={[q]}>
+      <Card>
+        {picker}
+        <Text>{t('customer:statement.period', { from: fmt.date(range.from), to: fmt.date(range.to) })}</Text>
+      </Card>
       <Card title={t('customer:statement.title')}>
         <Text muted style={{ marginBottom: 12 }}>{t('customer:statement.hint')}</Text>
-        {picker}
-        <Text style={{ marginBottom: 12 }}>{t('customer:statement.period', { from: fmt.date(range.from), to: fmt.date(range.to) })}</Text>
         <PdfButton path="/customers/me/pdf/statement" name={`member-statement-${range.from}-${range.to}`} query={range} />
       </Card>
-    </Screen>
+      {a && (a.savings.length + a.rd.length + a.fd.length + a.loans.length > 0) && (
+        <>
+          <SectionTitle>{t('customer:statement.perAccount')}</SectionTitle>
+          <Text muted style={{ marginBottom: 8 }}>{t('customer:statement.perAccountHint')}</Text>
+        </>
+      )}
+      {a && STATEMENT_GROUPS.map((g) => {
+        const rows: { id: string; accountNo: string; status: string; name: string }[] =
+          g.key === 'loans' ? a.loans.map((r) => ({ ...r, name: fmt.local(r.product.name, r.product.nameGu) }))
+            : a[g.key].map((r) => ({ ...r, name: fmt.local(r.scheme.name, r.scheme.nameGu) }));
+        if (!rows.length) return null;
+        return (
+          <View key={g.key}>
+            <SectionTitle>{t(g.title)}</SectionTitle>
+            {rows.map((r) => (
+              <ListItem key={r.id} title={r.accountNo} subtitle={r.name} right={<StatusBadge ns={g.ns} status={r.status} />}
+                onPress={() => navigation.navigate(g.screen, { id: r.id })}
+                footer={<View style={{ marginTop: 8 }}>
+                  <PdfButton path={`/customers/me/${g.path}/${r.id}/pdf/statement`} name={`statement-${r.accountNo}-${range.from}-${range.to}`} query={range}
+                    title={t('customer:accounts.downloadStatement')} />
+                </View>} />
+            ))}
+          </View>
+        );
+      })}
+    </Detail>
   );
 }
 
@@ -428,14 +483,19 @@ export function ReceiptsScreen() {
       {q.data && !rows.length && <Empty text={t('customer:receipts.none')} />}
       {rows.map((r) => (
         <ListItem key={r.id}
-          title={`${t(`agents:accountTypes.${r.accountType}`)} ${r.accountNo ?? ''}`}
+          title={r.accountType ? `${t(`agents:accountTypes.${r.accountType}`)} ${r.accountNo ?? ''}` : t('customer:receipts.accountCount', { count: r.lines?.length ?? 0 })}
           subtitle={`${fmt.date(r.valueDate)} · ${r.receiptNo ?? '—'} · ${t(`common:paymentModes.${r.paymentMode}`)}`}
           right={<View style={{ alignItems: 'flex-end', gap: 4 }}>
             <Text weight="semibold">{fmt.money(r.total)}</Text>
             {r.status === 'PENDING_VERIFICATION' && <Badge tone="amber" label={t('agents:collectionStatuses.PENDING_VERIFICATION')} />}
           </View>}
           footer={<View style={{ marginTop: 8 }}>
-            <Text muted style={{ fontSize: 12, marginBottom: 6 }}>{t('customer:receipts.collectedBy', { name: fmt.local(r.agent.fullName, r.agent.fullNameGu), code: r.agent.agentCode })}</Text>
+            {r.kind === 'COUNTER' && r.lines && r.lines.length > 1 && r.lines.map((l, i) => (
+              <Text key={i} muted style={{ fontSize: 12 }}>{`${t(`agents:accountTypes.${l.accountType}`)} ${l.accountNo ?? ''} · ${fmt.money(l.total)}`}</Text>
+            ))}
+            <Text muted style={{ fontSize: 12, marginBottom: 6 }}>
+              {r.agent ? t('customer:receipts.collectedBy', { name: fmt.local(r.agent.fullName, r.agent.fullNameGu), code: r.agent.agentCode }) : t('customer:receipts.paidAtBranch')}
+            </Text>
             {r.status === 'POSTED' && (
               <Button variant="secondary" title={t('customer:receipts.share')} disabled={share.busy}
                 onPress={() => void share.run(() => sharePdf(`/customers/me/receipts/${r.id}/pdf`, `receipt-${r.receiptNo ?? r.id}`, { lang: fmt.lang }, t('customer:common.shareTitle')))} />

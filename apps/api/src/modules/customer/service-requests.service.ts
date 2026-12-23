@@ -161,8 +161,7 @@ export class ServiceRequestsService {
     if (q.branchId) this.access.assert(p, 'serviceRequests.view', { branchId: q.branchId });
     const search = q.q?.trim();
     const where: Prisma.ServiceRequestWhereInput = {
-      ...this.access.branchFilter(p, 'serviceRequests.view'),
-      ...(q.branchId ? { branch_id: q.branchId } : {}),
+      ...this.access.branchWhere(p, 'serviceRequests.view', q.branchId),
       ...(q.status ? { status: q.status } : {}),
       ...(q.requestType ? { request_type: q.requestType } : {}),
       ...(search

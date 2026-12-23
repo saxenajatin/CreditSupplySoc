@@ -17,3 +17,5 @@ apps/api/storage/
 *.aab
 .DS_Store
 node_modules/
+# test-run output (screenshots, state)
+e2e-out/

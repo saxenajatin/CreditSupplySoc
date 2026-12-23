@@ -663,7 +663,7 @@ export class CollectionsService implements OnModuleInit {
   /** Agent clearing position per agent, with the ledger reconciliation (mismatch rows must be empty). */
   async clearingReport(p: Principal, branchId?: string | null) {
     const agents = await this.prisma.agent.findMany({
-      where: { ...this.access.branchFilter(p, 'agents.view'), ...(branchId ? { branch_id: branchId } : {}) },
+      where: { ...this.access.branchWhere(p, 'agents.view', branchId) },
       include: { user: { select: { full_name: true, full_name_gu: true } } },
       orderBy: { agent_code: 'asc' },
     });
@@ -706,7 +706,7 @@ export class CollectionsService implements OnModuleInit {
     const groups = await this.prisma.agentCollection.groupBy({
       by: ['agent_id', 'payment_mode', 'status'],
       where: {
-        ...this.access.branchFilter(p, 'agents.view'), ...(q.branchId ? { branch_id: q.branchId } : {}),
+        ...this.access.branchWhere(p, 'agents.view', q.branchId),
         value_date: { gte: toDbDate(from), lte: toDbDate(to) },
       },
       _sum: { amount: true, late_fee: true },

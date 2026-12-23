@@ -7,6 +7,7 @@ export * from './rd';
 export * from './fd';
 export * from './loans';
 export * from './agents';
+export * from './counter';
 export * from './accounting';
 export * from './customer';
 export * from './reports';

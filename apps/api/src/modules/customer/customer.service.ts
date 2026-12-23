@@ -19,6 +19,7 @@ import { RdService } from '../rd/rd.service';
 import { FdService } from '../fd/fd.service';
 import { LoansService } from '../loans/loans.service';
 import { CollectionsService } from '../agents/collections.service';
+import { CounterService } from '../counter/counter.service';
 import { DocumentsService, type DocLanguage } from '../documents/documents.service';
 import { StorageService } from '../files/storage.service';
 
@@ -38,6 +39,9 @@ const inRange = (d: Date, from?: string | null, to?: string | null) => {
 };
 type Json = Record<string, unknown>;
 const termOf = (terms: unknown, key: string) => ((terms ?? {}) as Json)[key] ?? null;
+
+/** A period statement of any account, or the document particular to the account type. */
+export type CustomerAccountDoc = 'statement' | 'passbook' | 'receipt' | 'closure-certificate';
 
 export interface OwnedAccount {
   type: CustomerAccountType;
@@ -65,6 +69,7 @@ export class CustomerService {
     private readonly fd: FdService,
     private readonly loans: LoansService,
     private readonly collections: CollectionsService,
+    private readonly counter: CounterService,
     private readonly documents: DocumentsService,
     private readonly storage: StorageService,
   ) {}
@@ -227,7 +232,8 @@ export class CustomerService {
       balance: a.balance, last_txn_date: a.last_txn_date, interest_credited_to_date: a.interest_credited_to_date,
       scheme: { name: a.scheme.name, name_gu: a.scheme.name_gu }, branch: a.branch ? { name: a.branch.name, name_gu: a.branch.name_gu } : null,
       interest_rate: termOf(a.terms, 'interestRate'), min_balance: termOf(a.terms, 'minBalance'),
-      accrued_interest: a.accruedInterest,
+      // The app contract is the amount as a string, plus the date the accrual runs from.
+      accrued_interest: a.accruedInterest?.amount ?? null, accrued_from: a.accruedInterest?.fromDate ?? null,
     };
   }
 
@@ -349,27 +355,59 @@ export class CustomerService {
     return { holding, txns };
   }
 
-  /** Receipts the member was given by field agents (posted, or awaiting the society's verification of a digital payment). */
+  /**
+   * Receipts the member was given, newest first: by field agents (posted, or awaiting the society's verification of a
+   * digital payment) and at the branch counter (one receipt may pay several accounts). `kind` tells them apart.
+   */
   async receipts(p: Principal, page: number, pageSize: number) {
     const memberId = this.memberId(p);
-    const where = { member_id: memberId, status: { in: ['POSTED', 'PENDING_VERIFICATION'] as ('POSTED' | 'PENDING_VERIFICATION')[] } };
-    const [rows, total] = await Promise.all([
-      this.prisma.agentCollection.findMany({
-        where, orderBy: [{ value_date: 'desc' }, { collected_at: 'desc' }], skip: (page - 1) * pageSize, take: pageSize,
-        select: {
-          id: true, receipt_no: true, account_type: true, account_id: true, amount: true, late_fee: true, payment_mode: true, value_date: true,
-          collected_at: true, status: true, agent: { select: { agent_code: true, user: { select: { full_name: true, full_name_gu: true } } } },
-        },
-      }),
-      this.prisma.agentCollection.count({ where }),
+    const statuses = ['POSTED', 'PENDING_VERIFICATION'] as ('POSTED' | 'PENDING_VERIFICATION')[];
+    const [ids, agentCount, counterCount] = await Promise.all([
+      this.prisma.$queryRaw<{ id: string; kind: 'AGENT' | 'COUNTER' }[]>`
+        SELECT id, kind FROM (
+          SELECT id, 'AGENT' AS kind, value_date, collected_at AS at FROM cssl_agent_collections
+           WHERE member_id = ${memberId}::uuid AND status IN ('POSTED', 'PENDING_VERIFICATION')
+          UNION ALL
+          SELECT id, 'COUNTER' AS kind, value_date, posted_at AS at FROM cssl_counter_receipts WHERE member_id = ${memberId}::uuid
+        ) r
+        ORDER BY value_date DESC, at DESC, id
+        LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`,
+      this.prisma.agentCollection.count({ where: { member_id: memberId, status: { in: statuses } } }),
+      this.prisma.counterReceipt.count({ where: { member_id: memberId } }),
     ]);
-    const numbers = await this.accountNumbers(rows.map((r) => ({ type: r.account_type, id: r.account_id })));
+    const agentIds = ids.filter((r) => r.kind === 'AGENT').map((r) => r.id);
+    const counterIds = ids.filter((r) => r.kind === 'COUNTER').map((r) => r.id);
+    const [agentRows, counterRows] = await Promise.all([
+      agentIds.length
+        ? this.prisma.agentCollection.findMany({
+            where: { id: { in: agentIds } },
+            select: {
+              id: true, receipt_no: true, account_type: true, account_id: true, amount: true, late_fee: true, payment_mode: true, value_date: true,
+              collected_at: true, status: true, agent: { select: { agent_code: true, user: { select: { full_name: true, full_name_gu: true } } } },
+            },
+          })
+        : [],
+      counterIds.length
+        ? this.prisma.counterReceipt.findMany({ where: { id: { in: counterIds } }, include: { lines: { orderBy: { line_no: 'asc' } } } })
+        : [],
+    ]);
+    const numbers = await this.accountNumbers([
+      ...agentRows.map((r) => ({ type: r.account_type, id: r.account_id })),
+      ...counterRows.flatMap((r) => r.lines.map((l) => ({ type: l.account_type, id: l.account_id }))),
+    ]);
+    const agentById = new Map(agentRows.map(({ agent, ...r }) => [r.id, {
+      ...r, kind: 'AGENT' as const, total: money(dec(r.amount).plus(dec(r.late_fee))), account_no: numbers.get(r.account_id) ?? null,
+      agent: { agent_code: agent.agent_code, full_name: agent.user.full_name, full_name_gu: agent.user.full_name_gu }, lines: null,
+    }]));
+    const counterById = new Map(counterRows.map((r) => [r.id, {
+      id: r.id, kind: 'COUNTER' as const, receipt_no: r.receipt_no, value_date: r.value_date, payment_mode: r.payment_mode, status: 'POSTED' as const,
+      total: money(dec(r.total_amount)), account_type: r.lines.length === 1 ? r.lines[0].account_type : null,
+      account_no: r.lines.length === 1 ? numbers.get(r.lines[0].account_id) ?? null : null, agent: null,
+      lines: r.lines.map((l) => ({ account_type: l.account_type, account_no: numbers.get(l.account_id) ?? null, total: money(dec(l.amount).plus(dec(l.late_fee))) })),
+    }]));
     return {
-      data: rows.map(({ agent, ...r }) => ({
-        ...r, total: money(dec(r.amount).plus(dec(r.late_fee))), account_no: numbers.get(r.account_id) ?? null,
-        agent: { agent_code: agent.agent_code, full_name: agent.user.full_name, full_name_gu: agent.user.full_name_gu },
-      })),
-      page, pageSize, total,
+      data: ids.map((r) => (r.kind === 'AGENT' ? agentById.get(r.id) : counterById.get(r.id))).filter((r) => !!r),
+      page, pageSize, total: agentCount + counterCount,
     };
   }
 
@@ -388,7 +426,8 @@ export class CustomerService {
   async receiptPdf(p: Principal, id: string, lang?: DocLanguage) {
     const memberId = this.memberId(p);
     const c = await this.prisma.agentCollection.findFirst({ where: { id, member_id: memberId }, select: { branch_id: true, status: true } });
-    if (!c) throw notFound('collection');
+    // Not an agent collection: a counter receipt of the member (or not found).
+    if (!c) return this.documents.counterReceipt(await this.counter.memberReceiptData(memberId, id), lang, 'a5');
     const data = await this.collections.receiptData(this.viewer(p, 'agents.view', c.branch_id), id);
     return this.documents.agentReceipt(data, lang, 'a5');
   }
@@ -401,8 +440,18 @@ export class CustomerService {
     return this.documents.memberDocument('statement', member, lang, { from, to, ledger });
   }
 
-  async accountPdf(p: Principal, type: CustomerAccountType, id: string, lang?: DocLanguage, from?: string | null, to?: string | null) {
+  async accountPdf(
+    p: Principal, type: CustomerAccountType, id: string, doc: CustomerAccountDoc, lang?: DocLanguage, from?: string | null, to?: string | null,
+  ) {
     const own = await this.own(p, type, id);
+    if (doc === 'statement' && type !== 'SAVINGS') {
+      // The same account view and transaction rows as the app screens, as a statement for the chosen period.
+      const [account, txns] =
+        type === 'RD' ? await Promise.all([this.rd.get(this.viewer(p, 'rd.view', own.branchId), id), this.rd.txnRows(id)])
+          : type === 'FD' ? await Promise.all([this.fd.get(this.viewer(p, 'fd.view', own.branchId), id), this.fd.txnRows(id)])
+            : await Promise.all([this.loans.get(this.viewer(p, 'loans.view', own.branchId), id), this.loans.txnRows(id)]);
+      return this.documents.accountStatement(type, account, txns, lang, { from, to });
+    }
     switch (type) {
       case 'SAVINGS': {
         const data = await this.savings.statement(this.viewer(p, 'savings.view', own.branchId), id, from, to);

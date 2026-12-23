@@ -196,5 +196,22 @@
     "nomineeSelfService": "Members may change their nominees in the app (no staff approval)",
     "photoSelfService": "Members may change their photo in the app (no staff approval)",
     "selfServiceNote": "Every other change (mobile, address, e-mail, KYC) is made by staff in the admin web. Self-service changes are recorded in the activity log."
+  },
+  "seriesNames": {
+    "VOUCHER": "Accounting voucher number",
+    "RECEIPT": "Receipt number",
+    "MEMBER_APPLICATION": "Membership application number",
+    "MEMBER_NO": "Member number",
+    "SHARE_CERTIFICATE": "Share certificate number",
+    "SAVINGS_ACCOUNT": "Savings account number",
+    "RD_ACCOUNT": "Recurring deposit account number",
+    "FD_ACCOUNT": "Fixed deposit account (receipt) number",
+    "LOAN_APPLICATION": "Loan application number",
+    "LOAN_ACCOUNT": "Loan account number",
+    "AGENT_CODE": "Agent code",
+    "AGENT_RECEIPT": "Agent collection receipt number",
+    "AGENT_SETTLEMENT": "Agent settlement number",
+    "MANUAL_VOUCHER": "Manual voucher request number",
+    "SERVICE_REQUEST": "Customer service request number"
   }
 }

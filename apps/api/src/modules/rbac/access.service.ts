@@ -69,4 +69,17 @@ export class AccessService {
     const scope = p.branchScope(permission);
     return scope === '*' ? {} : { [field]: { in: scope } };
   }
+
+  /**
+   * `where` fragment for a list the caller may narrow to one branch: the principal's branch scope, or the
+   * requested branch when it lies inside that scope. A branch outside the scope is refused (FORBIDDEN_BRANCH)
+   * rather than allowed to replace the scope.
+   */
+  branchWhere(p: Principal, permission: string, requestedBranchId?: string | null, field = 'branch_id'): Record<string, unknown> {
+    if (!requestedBranchId) return this.branchFilter(p, permission, field);
+    if (!p.canInBranch(permission, requestedBranchId)) {
+      throw new AppError('FORBIDDEN_BRANCH', HttpStatus.FORBIDDEN, { permission });
+    }
+    return { [field]: requestedBranchId };
+  }
 }

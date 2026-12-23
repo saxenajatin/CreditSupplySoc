@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import clsx from 'clsx';
 import {
-  ArrowLeftRight, Book, ChartColumn, FileSpreadsheet, LayoutTemplate, Lock, PenLine, BadgePercent, Banknote, Bell, Bike, BookOpen, Building2, CalendarCheck, CalendarDays, MapPin, Scale, Wallet, CalendarClock, CheckSquare, ClipboardList, FileClock, FilePlus, HandCoins, Hash, Landmark, Languages,
+  ArrowLeftRight, Book, Receipt, Store, ChartColumn, FileSpreadsheet, LayoutTemplate, Lock, PenLine, BadgePercent, Banknote, Bell, Bike, BookOpen, Building2, CalendarCheck, CalendarDays, MapPin, Scale, Wallet, CalendarClock, CheckSquare, ClipboardList, FileClock, FilePlus, HandCoins, Hash, Landmark, Languages,
   LayoutDashboard, ListTree, LogOut, Menu, MessageSquare, Percent, PiggyBank, RefreshCw, Repeat, ScrollText, Settings2, Shield, SlidersHorizontal, User, UserPlus, Users, Vault, X,
 } from 'lucide-react';
 import { api } from '../lib/api';
@@ -43,6 +43,13 @@ function useNav(): { title: string; items: NavItem[] }[] {
         { to: '/members/expiring', label: t('nav:expiringDocuments'), icon: <FileClock className={ic} />, permission: 'members.view' },
         { to: '/approvals', label: t('nav:approvals'), icon: <CheckSquare className={ic} />, permission: 'approvals.view' },
         { to: '/service-requests', label: t('nav:serviceRequests'), icon: <MessageSquare className={ic} />, permission: 'serviceRequests.view', badge: openRequests.data?.open },
+      ],
+    },
+    {
+      title: t('nav:counter'),
+      items: [
+        { to: '/counter', label: t('nav:counterCollection'), icon: <Store className={ic} />, permission: 'rd.collect|savings.deposit|loans.repay' },
+        { to: '/counter/receipts', label: t('nav:counterReceipts'), icon: <Receipt className={ic} />, permission: 'members.view' },
       ],
     },
     {

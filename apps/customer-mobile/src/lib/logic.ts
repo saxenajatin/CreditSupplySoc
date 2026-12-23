@@ -33,10 +33,13 @@ export function minusMonths(iso: string, n: number): string {
   return fromUtc(target.getTime());
 }
 
-export type Period = 'month' | '3m' | '6m' | 'fy';
-export const PERIODS: readonly Period[] = ['month', '3m', '6m', 'fy'];
+export type Period = 'month' | '3m' | '6m' | 'fy' | 'lastFy';
+export const PERIODS: readonly Period[] = ['month', '3m', '6m', 'fy', 'lastFy'];
 
-/** Statement period ending today: this month, the last 3 or 6 months, or the financial year so far (from 1 April). */
+/**
+ * Statement period: this month, the last 3 or 6 months or the financial year so far (from 1 April), each ending
+ * today, or the whole previous financial year (1 April to 31 March).
+ */
 export function periodRange(period: Period, today: string): { from: string; to: string } {
   const [y, m] = today.split('-').map(Number);
   switch (period) {
@@ -48,6 +51,10 @@ export function periodRange(period: Period, today: string): { from: string; to: 
       return { from: fromUtc(toUtc(minusMonths(today, 6)) + 86_400_000), to: today };
     case 'fy':
       return { from: `${m >= 4 ? y : y - 1}-04-01`, to: today };
+    case 'lastFy': {
+      const start = m >= 4 ? y : y - 1;
+      return { from: `${start - 1}-04-01`, to: `${start}-03-31` };
+    }
   }
 }
 

@@ -37,6 +37,7 @@ import { PaymentModeInput, PostingService } from '../accounting/posting.service'
 import { QueueService } from '../jobs/queue.service';
 import { buildCalendar } from '../rd/rd-terms';
 import { foreclosureConfig, overdueConfig, processingFee, scheduleInput, type ScheduleParams } from './loan-terms';
+import { nextUncoveredInstallment } from './next-due';
 
 type Db = Tx | PrismaService;
 /** `agentId` is set internally for cash collected by an agent (never taken from a request body). */
@@ -289,7 +290,10 @@ export class LoanServicingService implements OnModuleInit {
     const penal = ed(r.penalDue);
     const charges = ed(r.chargesDue);
     const advance = ed(r.advanceBalance);
-    const next = r.installments.find((s) => s.dueDate > asOf && (s.principalUnpaid.gt(0) || s.interestUnpaid.gt(0))) ?? null;
+    const next = nextUncoveredInstallment(
+      r.installments.filter((s) => s.dueDate > asOf).map((s) => ({ dueDate: s.dueDate, unpaid: ed(s.principalUnpaid).plus(ed(s.interestUnpaid)) })),
+      advance,
+    );
     return {
       asOf,
       dpd: r.dpd,
@@ -303,8 +307,9 @@ export class LoanServicingService implements OnModuleInit {
       duesNow: money(dueNow.plus(penal).plus(charges)),
       /** Everything still to be repaid under the schedule, less the advance held. */
       totalOutstanding: money(unpaid.plus(penal).plus(charges).minus(advance)),
+      /** First upcoming installment the advance does not fully cover, and the part still to pay. */
       nextDueDate: next ? next.dueDate : null,
-      nextDueAmount: next ? money(ed(next.principalUnpaid).plus(ed(next.interestUnpaid))) : null,
+      nextDueAmount: next ? money(next.amount) : null,
       installments: r.installments.map((s) => ({
         installmentNo: s.installmentNo, dueDate: s.dueDate, status: s.status, principalPaid: money(s.principalPaid), interestPaid: money(s.interestPaid),
         principalUnpaid: money(s.principalUnpaid), interestUnpaid: money(s.interestUnpaid), daysPastDue: s.daysPastDue, settledDate: s.settledDate,

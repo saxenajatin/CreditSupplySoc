@@ -561,6 +561,145 @@ ${extraCss}
   }
 
   /**
+   * Period statement of a recurring deposit, fixed deposit or loan: account particulars, the opening and closing
+   * position and every transaction dated in the period. The position is read from each row's stored "after" values
+   * (balance, interest payable, principal outstanding); nothing is recomputed. `from` defaults to the opening date
+   * (the disbursement date for a loan) and `to` to today.
+   */
+  async accountStatement(
+    kind: 'RD' | 'FD' | 'LOAN',
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    a: any,
+    txns: StatementTxn[],
+    lang: DocLanguage | undefined,
+    opts: { from?: string | null; to?: string | null },
+  ): Promise<{ buffer: Buffer; filename: string }> {
+    if (!a.account_no) {
+      const code = kind === 'RD' ? 'RD_ACCOUNT_NOT_ACTIVE' : kind === 'FD' ? 'FD_ACCOUNT_NOT_ACTIVE' : 'LOAN_INVALID_STATUS_TRANSITION';
+      throw new AppError(code, HttpStatus.CONFLICT, { status: a.status });
+    }
+    const c = await this.context(lang);
+    const today = await this.clock.today();
+    const iso = (d: Date | string | null | undefined) => (d ? (typeof d === 'string' ? d.slice(0, 10) : d.toISOString().slice(0, 10)) : null);
+    const start = kind === 'LOAN' ? a.disbursement_date : a.opened_date;
+    const from = opts.from ?? iso(start) ?? today;
+    const to = opts.to ?? today;
+    const before = txns.filter((r) => iso(r.value_date)! < from);
+    const lines = txns.filter((r) => iso(r.value_date)! >= from && iso(r.value_date)! <= to);
+    const upto = txns.filter((r) => iso(r.value_date)! <= to);
+    const D = (v: Amount | null | undefined) => new Decimal(v ? v.toFixed(2) : 0);
+    const lastOf = (rows: StatementTxn[], f: (r: StatementTxn) => Amount | null | undefined) => (rows.length ? D(f(rows[rows.length - 1])) : new Decimal(0));
+    const amt = (v: Decimal) => c.money(v.toFixed(2));
+    const blankIfZero = (v: Decimal) => (v.isZero() ? '' : amt(v));
+    const sum = (rows: StatementTxn[], f: (r: StatementTxn) => Decimal) => rows.reduce((s, r) => s.plus(f(r)), new Decimal(0));
+    const both = (en: string | null | undefined, gu: string | null | undefined) =>
+      c.langs.map((l) => (l === 'gu' && gu ? gu : en ?? '')).filter((v, i, arr) => v && arr.indexOf(v) === i).join(' / ');
+    const note = (key: string, v: Decimal) => (v.isZero() ? '' : `${c.L(key)} ${amt(v)}`);
+    const particulars = (label: string, r: StatementTxn, notes: string[]) => {
+      const extra = notes.filter(Boolean).join(' · ');
+      return `${label}${r.payment_ref ? ` <span class="muted">${esc(r.payment_ref)}</span>` : ''}${extra ? `<div class="muted">${extra}</div>` : ''}`;
+    };
+    const lead = (r: StatementTxn) => `<td class="nw">${c.date(r.value_date)}</td><td class="nw">${esc(r.voucher_no)}</td>`;
+    const th = (key: string, num = false) => `<th${num ? ' class="num"' : ''}>${c.L(key)}</th>`;
+    const leadHead = `${th('documents:date')}${th('documents:voucherNo')}${th('documents:particulars')}`;
+
+    const info: [string, string][] = [
+      [kind === 'LOAN' ? 'documents:loanAccountNo' : 'documents:accountNo', esc(a.account_no)],
+      ['documents:memberNo', esc(a.member?.member_no ?? '')],
+      ['documents:name', esc(both(a.member?.full_name, a.member?.full_name_gu))],
+      [kind === 'LOAN' ? 'documents:loanProduct' : 'documents:scheme', esc(kind === 'LOAN' ? both(a.product?.name, a.product?.name_gu) : both(a.scheme?.name, a.scheme?.name_gu))],
+      ['documents:branch', esc(both(a.branch?.name, a.branch?.name_gu))],
+    ];
+    let title: string;
+    let summary: [string, Decimal][];
+    let head: string;
+    let rows: string[];
+    let totals = '';
+    let cols: number;
+
+    if (kind === 'RD') {
+      title = 'documents:rdStatement';
+      info.push(
+        ['documents:openedDate', c.date(a.opened_date)],
+        ['documents:installments', `${a.installment_count} × ${c.money(D(a.installment_amount).toFixed(2))} (${c.L(`documents:rdFrequency.${a.frequency}`)})`],
+        ['documents:maturityDate', c.date(a.maturity_date)],
+      );
+      summary = [['documents:openingBalance', lastOf(before, (r) => r.balance_after)], ['documents:closingBalance', lastOf(upto, (r) => r.balance_after)]];
+      head = `${leadHead}${th('documents:withdrawal', true)}${th('documents:depositCol', true)}${th('documents:balance', true)}`;
+      const out = (r: StatementTxn) => r.txn_type === 'CLOSURE';
+      rows = lines.map((r) => `<tr>${lead(r)}<td>${particulars(c.L(`documents:rdTxn.${r.txn_type}`), r, [note('documents:lateFee', D(r.late_fee)), note('documents:penalty', D(r.penalty))])}</td>
+        <td class="num">${out(r) ? amt(D(r.amount)) : ''}</td><td class="num">${out(r) ? '' : amt(D(r.amount))}</td><td class="num">${amt(D(r.balance_after))}</td></tr>`);
+      cols = 6;
+      if (lines.length) {
+        totals = `<tr class="tot"><td colspan="3">${c.L('documents:periodTotal')}</td><td class="num">${blankIfZero(sum(lines.filter(out), (r) => D(r.amount)))}</td>
+          <td class="num">${blankIfZero(sum(lines.filter((r) => !out(r)), (r) => D(r.amount)))}</td><td></td></tr>`;
+      }
+    } else if (kind === 'FD') {
+      title = 'documents:fdStatement';
+      const payout = a.interest_type === 'NON_CUMULATIVE';
+      info.push(
+        ['documents:openedDate', c.date(a.opened_date)],
+        ['documents:principal', c.money(D(a.principal).toFixed(2))],
+        ['documents:interestRate', `${esc(a.interest_rate?.toString() ?? '')}%`],
+        ['documents:maturityDate', c.date(a.maturity_date)],
+      );
+      summary = [['documents:openingBalance', lastOf(before, (r) => r.balance_after)], ['documents:closingBalance', lastOf(upto, (r) => r.balance_after)]];
+      if (payout) {
+        summary.push(['documents:openingInterestPayable', lastOf(before, (r) => r.payable_after)], ['documents:closingInterestPayable', lastOf(upto, (r) => r.payable_after)]);
+      }
+      head = `${leadHead}${th('documents:amountCol', true)}${th('documents:tdsCol', true)}${th('documents:depositBalance', true)}${payout ? th('documents:interestPayableCol', true) : ''}`;
+      rows = lines.map((r) => `<tr>${lead(r)}<td>${particulars(c.L(`documents:fdTxn.${r.txn_type}`), r, [note('documents:excessInterestRecovered', D(r.recovery_amount))])}</td>
+        <td class="num">${amt(D(r.amount))}</td><td class="num">${blankIfZero(D(r.tds_amount))}</td><td class="num">${amt(D(r.balance_after))}</td>
+        ${payout ? `<td class="num">${amt(D(r.payable_after))}</td>` : ''}</tr>`);
+      cols = payout ? 7 : 6;
+    } else {
+      title = 'documents:loanStatement';
+      info.push(
+        ['documents:loanAmount', c.money(D(a.loan_amount).toFixed(2))],
+        ['documents:interestRate', `${esc(a.interest_rate?.toString() ?? '')}%`],
+        ['documents:disbursementDate', c.date(a.disbursement_date)],
+        ['documents:installmentAmount', `${c.money(D(a.installment_amount).toFixed(2))} × ${esc(a.installment_count)}`],
+        ['documents:maturityDate', c.date(a.maturity_date)],
+      );
+      summary = [['documents:openingOutstanding', lastOf(before, (r) => r.principal_after)], ['documents:closingOutstanding', lastOf(upto, (r) => r.principal_after)]];
+      head = `${leadHead}${th('documents:disbursedCol', true)}${th('documents:paidCol', true)}${th('documents:principalCol', true)}${th('documents:interestCol', true)}
+        ${th('documents:penalChargesCol', true)}${th('documents:outstandingCol', true)}`;
+      // A disbursement's principal is the loan amount (its `amount` is the net paid out after the fee). Paid is money
+      // received from the member; an advance adjustment (amount 0) only applies an earlier payment's advance.
+      const isDisb = (r: StatementTxn) => r.txn_type === 'DISBURSEMENT';
+      const paid = (r: StatementTxn) => (isDisb(r) ? new Decimal(0) : D(r.amount));
+      const disbursed = (r: StatementTxn) => (isDisb(r) ? D(r.principal) : new Decimal(0));
+      const principal = (r: StatementTxn) => (isDisb(r) ? new Decimal(0) : D(r.principal).plus(D(r.prepaid_principal)));
+      // Outside a disbursement, fee_tax is the tax on the foreclosure charge.
+      const other = (r: StatementTxn) => (isDisb(r) ? new Decimal(0) : D(r.penal).plus(D(r.charges)).plus(D(r.foreclosure_charge)).plus(D(r.fee_tax)));
+      const positive = (v: Decimal) => (v.gt(0) ? v : new Decimal(0));
+      rows = lines.map((r) => `<tr>${lead(r)}<td>${particulars(c.L(`documents:loanTxn.${r.txn_type}`), r, [
+        isDisb(r) ? note('documents:processingFee', D(r.fee).plus(D(r.fee_tax))) : '', note('documents:advance', positive(D(r.advance))),
+      ])}</td><td class="num">${blankIfZero(disbursed(r))}</td><td class="num">${blankIfZero(paid(r))}</td><td class="num">${blankIfZero(principal(r))}</td>
+        <td class="num">${blankIfZero(D(r.interest))}</td><td class="num">${blankIfZero(other(r))}</td><td class="num">${amt(D(r.principal_after))}</td></tr>`);
+      cols = 9;
+      if (lines.length) {
+        totals = `<tr class="tot"><td colspan="3">${c.L('documents:periodTotal')}</td>${[disbursed, paid, principal, (r: StatementTxn) => D(r.interest), other]
+          .map((f) => `<td class="num">${blankIfZero(sum(lines, f))}</td>`).join('')}<td></td></tr>`;
+      }
+    }
+
+    const infoTable = `<table class="info">${info.map(([k, v]) => `<tr><td class="k">${c.L(k)}</td><td>${v}</td></tr>`).join('')}</table>`;
+    const summaryTable = `<table class="sum"><tbody>${summary.map(([k, v]) => `<tr><td><b>${c.L(k)}</b></td><td class="num">${amt(v)}</td></tr>`).join('')}</tbody></table>`;
+    const body = rows.length ? rows.join('') + totals : `<tr><td colspan="${cols}" class="muted">${c.L('documents:noTransactions')}</td></tr>`;
+    const html = this.shell(
+      `${this.header(c, c.L(title))}${infoTable}
+       <p>${c.L('documents:period', { from: c.date(from), to: c.date(to) })}</p>${summaryTable}
+       <table style="margin-top:8px"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>
+       <div class="foot">${c.L('documents:generatedOn', { date: c.date(today) })} · ${c.L('documents:computerGenerated')}</div>`,
+      `.info{margin-bottom:8px}.info td{border:none;padding:1px 6px}.info .k{color:#444;width:30%}
+       .sum{width:60%}.tot td{font-weight:700;background:#f8f9fa}`,
+    );
+    const prefix = kind === 'LOAN' ? 'loan' : kind.toLowerCase();
+    return { buffer: await this.pdf.render(html), filename: `${prefix}-statement-${String(a.account_no).replace(/\W+/g, '-')}.pdf` };
+  }
+
+  /**
    * Agent collection receipt with a QR code linking to the public verification page: an A5 sheet, or one column on
    * a 58 mm / 80 mm thermal roll (Bluetooth receipt printers through the Android print service; Gujarati prints as
    * graphics, so the printer needs no Gujarati font). The wording is a configurable template, subject to review by
@@ -625,6 +764,104 @@ ${extraCss}
       filename: `agent-receipt-${String(r.receipt_no).replace(/\W+/g, '-')}${rollWidthMm ? `-${paper}` : ''}.pdf`,
     };
   }
+
+  /**
+   * Counter receipt: one payment at the branch spread over one or more of the member's accounts, handed to the member.
+   * A5 sheet or a 58 / 80 mm thermal roll, with a QR code for the public verification page.
+   */
+  async counterReceipt(
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    r: any,
+    lang: DocLanguage | undefined,
+    paper: ReceiptPaper = 'a5',
+  ): Promise<{ buffer: Buffer; filename: string }> {
+    const c = await this.context(lang);
+    const both = (en: string | null | undefined, gu: string | null | undefined) =>
+      c.langs.map((l) => (l === 'gu' && gu ? gu : en ?? '')).filter((v, i, arr) => v && arr.indexOf(v) === i).join(' / ');
+    const qr = await QRCode.toDataURL(r.verifyUrl, { margin: 0, width: 160 });
+    const thermal = paper !== 'a5';
+    const info: [string, string][] = [
+      ['terms:receiptNumber', esc(r.receipt_no)],
+      ['documents:date', c.date(r.value_date)],
+      ['documents:memberNo', esc(r.member?.member_no ?? '')],
+      ['documents:name', esc(both(r.member?.full_name, r.member?.full_name_gu))],
+      ['documents:paymentModeLabel', c.L(`documents:paymentMode.${r.payment_mode}`)],
+      ...(r.payment_mode !== 'CASH' && r.payment_ref ? [['documents:paymentReference', esc(r.payment_ref)] as [string, string]] : []),
+      ['documents:branch', esc(both(r.branch?.name, r.branch?.name_gu))],
+      ['documents:receivedBy', esc(r.created_by_name ?? '')],
+      ...(r.remarks ? [['documents:remarksLabel', esc(r.remarks)] as [string, string]] : []),
+    ];
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const lines: any[] = r.lines ?? [];
+    const lineRows = lines.map((l) => {
+      const product = l.account ? esc(both(l.account.product, l.account.productGu)) : '';
+      const lateFee = new Decimal(l.late_fee.toString());
+      const late = lateFee.gt(0) ? `<div class="muted">${c.L('documents:lateFee')}: ${c.money(lateFee.toFixed(2))}</div>` : '';
+      const account = `${c.L(`documents:agentAccountType.${l.account_type}`)} <span class="nw">${esc(l.account?.accountNo ?? '')}</span>`;
+      return thermal
+        ? `<tr><td>${account}${late}</td><td class="num">${c.money(l.total)}</td></tr>`
+        : `<tr><td class="num">${l.line_no}</td><td>${account}</td><td>${product}</td><td class="num">${c.money(new Decimal(l.amount.toString()).toFixed(2))}${late}</td><td class="num">${c.money(l.total)}</td></tr>`;
+    });
+    const totalAmount = new Decimal(r.total_amount.toString()).toFixed(2);
+    const linesTable = thermal
+      ? `<table class="lines"><tr><th>${c.L('documents:accountNo')}</th><th class="num">${c.L('documents:amountCol')}</th></tr>${lineRows.join('')}
+           <tr class="tot"><td>${c.L('documents:totalReceived')}</td><td class="num">${c.money(totalAmount)}</td></tr></table>`
+      : `<table class="lines"><tr><th>#</th><th>${c.L('documents:accountNo')}</th><th>${c.L('documents:scheme')}</th><th class="num">${c.L('documents:amountCol')}</th><th class="num">${c.L('documents:totalCol')}</th></tr>
+           ${lineRows.join('')}
+           <tr class="tot"><td colspan="4">${c.L('documents:totalReceived')}</td><td class="num">${c.money(totalAmount)}</td></tr></table>`;
+    const html = this.shell(
+      `${this.header(c, c.L('documents:counterReceipt'))}
+       <div class="wrap"><table class="info">${info.map(([k, v]) => `<tr><td class="k">${c.L(k)}</td><td>${v}</td></tr>`).join('')}</table>
+         ${thermal ? '' : `<div class="qr"><img src="${qr}"><div class="muted">${c.L('documents:scanToVerify')}</div></div>`}</div>
+       ${linesTable}
+       ${thermal ? `<div class="qr"><img src="${qr}"><div class="muted">${c.L('documents:scanToVerify')}</div></div>` : ''}
+       <p class="muted note">${c.L('documents:counterReceiptNote')}</p>
+       <div class="foot">${c.L('documents:computerGenerated')}</div>`,
+      paper === 'a5'
+        ? `.wrap{display:flex;gap:10px;align-items:flex-start}.info td{border:none;padding:2px 6px}.info .k{color:#444;width:40%}
+       .qr{text-align:center;width:40mm;flex:none}.qr img{width:34mm}.lines{margin-top:8px}.lines .tot td{font-weight:700;background:#f8f9fa}
+       .note{font-size:9px;margin-top:10px}`
+        : `body{font-size:${paper === '58mm' ? 9 : 10.5}px;padding:0 ${paper === '58mm' ? 3 : 4}mm 2mm;color:#000}
+       .head{flex-direction:column;align-items:center;text-align:center;gap:2px;border-bottom:1px dashed #000;padding-bottom:4px;margin-bottom:4px}
+       .head img{height:32px}.society{font-size:1.25em;color:#000}h2{font-size:1.15em}.muted{color:#000}
+       .wrap{display:block}.info td{border:none;padding:1px 0;vertical-align:top}.info .k{width:42%;padding-right:4px}
+       .lines{margin-top:4px;border-top:1px dashed #000}.lines th,.lines td{border:none;padding:1px 0;background:none}.lines .tot td{font-weight:700;border-top:1px dashed #000}
+       .qr{text-align:center;margin-top:6px;border-top:1px dashed #000;padding-top:6px}.qr img{width:${paper === '58mm' ? 26 : 32}mm}
+       .note{font-size:0.85em;margin-top:6px}.foot{margin-top:4px;font-size:0.85em;color:#000;text-align:center}`,
+    );
+    const rollWidthMm = paper === '58mm' ? 58 : paper === '80mm' ? 80 : undefined;
+    return {
+      buffer: await this.pdf.render(html, rollWidthMm ? { rollWidthMm } : { format: 'A5' }),
+      filename: `receipt-${String(r.receipt_no).replace(/\W+/g, '-')}${rollWidthMm ? `-${paper}` : ''}.pdf`,
+    };
+  }
+}
+
+type Amount = { toFixed(n: number): string };
+
+/** One RD, FD or loan transaction row as the module's `txnRows` returns it; fields of the other kinds are absent. */
+export interface StatementTxn {
+  txn_type: string;
+  value_date: Date;
+  voucher_no: string;
+  payment_ref: string | null;
+  amount: Amount;
+  balance_after?: Amount;
+  late_fee?: Amount;
+  penalty?: Amount;
+  tds_amount?: Amount;
+  recovery_amount?: Amount;
+  payable_after?: Amount;
+  principal?: Amount;
+  interest?: Amount;
+  penal?: Amount;
+  charges?: Amount;
+  advance?: Amount;
+  prepaid_principal?: Amount;
+  fee?: Amount;
+  fee_tax?: Amount;
+  foreclosure_charge?: Amount;
+  principal_after?: Amount;
 }
 
 interface LoanScheduleLine {

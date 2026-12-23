@@ -104,9 +104,14 @@ export class AuthController {
     const branches = branchIds.has('*')
       ? await this.prisma.branch.findMany({ where: { status: 'ACTIVE' }, orderBy: { code: 'asc' } })
       : await this.prisma.branch.findMany({ where: { id: { in: [...branchIds] } }, orderBy: { code: 'asc' } });
+    const roleNames = await this.prisma.role.findMany({
+      where: { code: { in: p.roleCodes } }, select: { code: true, name: true, name_gu: true }, orderBy: { name: 'asc' },
+    });
     return {
       user,
       roles: p.roleCodes,
+      /** The same roles with display names, for screens (codes stay in `roles` for permission logic). */
+      roleNames,
       permissions: p.permissionCodes(),
       allBranches: branchIds.has('*'),
       branches: branches.map((b) => ({ id: b.id, code: b.code, name: b.name, name_gu: b.name_gu })),

@@ -27,7 +27,7 @@ export function ProfilePage() {
       <Card title={fmt.local(me?.user.fullName, me?.user.fullNameGu)} actions={<LanguageSwitcher />}>
         <DescList items={[
           [t('users:username'), me?.user.username],
-          [t('users:roles'), me?.roles.join(', ')],
+          [t('users:roles'), (me?.roleNames?.map((r) => fmt.local(r.name, r.nameGu)) ?? me?.roles ?? []).join(', ')],
           [t('common:language'), me?.user.preferredLanguage === 'gu' ? t('common:gujarati') : t('common:english')],
         ]} />
       </Card>

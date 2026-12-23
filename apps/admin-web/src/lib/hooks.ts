@@ -77,7 +77,12 @@ export function useChangeLanguage() {
     persistLanguage(lang);
     await i18n.changeLanguage(lang);
     // Synchronise with the user's profile; switching never logs out or reloads the page.
-    if (authed) api.post('/auth/preferences', { preferredLanguage: lang }).catch(() => undefined);
+    if (authed) {
+      api.post('/auth/preferences', { preferredLanguage: lang })
+        // Keep the signed-in profile in step, so screens that show the saved language (My profile) are not stale.
+        .then(() => useAuth.setState((s) => (s.me ? { me: { ...s.me, user: { ...s.me.user, preferredLanguage: lang } } } : {})))
+        .catch(() => undefined);
+    }
   };
 }
 

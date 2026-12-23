@@ -1,6 +1,10 @@
 import { useForm, type FieldValues, type UseFormReturn, type DefaultValues, type Path } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { ZodTypeAny } from 'zod';
+import { formErrorMap } from '@cssl/shared-validation';
+
+/** Zod parse options for every form: untranslated Zod issues become validation:* keys. (The resolver's type wants a full ParseParams; Zod accepts a partial one.) */
+const FORM_PARSE_OPTIONS = { errorMap: formErrorMap } as unknown as Parameters<typeof zodResolver>[1];
 import { ApiError } from './api';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -8,7 +12,7 @@ export type AnyForm = UseFormReturn<any, any, any>;
 
 /** react-hook-form bound to a shared Zod schema (the same schema the API validates with). */
 export function useZodForm<S extends ZodTypeAny>(schema: S, defaultValues?: DefaultValues<FieldValues>): AnyForm {
-  return useForm<any, any, any>({ resolver: zodResolver(schema as any), defaultValues, mode: 'onTouched' });
+  return useForm<any, any, any>({ resolver: zodResolver(schema as any, FORM_PARSE_OPTIONS), defaultValues, mode: 'onTouched' });
 }
 
 /** Map API VALIDATION_FAILED details onto form fields; returns true when something was mapped. */

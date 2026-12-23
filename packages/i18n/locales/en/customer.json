@@ -29,7 +29,8 @@
     "month": "This month",
     "3m": "3 months",
     "6m": "6 months",
-    "fy": "This year"
+    "fy": "This year",
+    "lastFy": "Last year"
   },
   "onboarding": {
     "title": "Welcome",
@@ -108,6 +109,8 @@
     "renewedInto": "Renewed into",
     "frozen": "This account is frozen ({{type}}). Contact your branch.",
     "statement": "$t(terms:statement)",
+    "downloadStatement": "Download statement (PDF)",
+    "statementPeriod": "Statement for {{from}} to {{to}}",
     "opening": "Opening balance",
     "closing": "Closing balance",
     "balanceAfter": "Balance {{amount}}",
@@ -189,11 +192,15 @@
   "statement": {
     "title": "Statement of all accounts",
     "hint": "A PDF of all your accounts with the society (member ledger) for the period you choose.",
-    "period": "{{from}} to {{to}}"
+    "period": "{{from}} to {{to}}",
+    "perAccount": "Statement of each account",
+    "perAccountHint": "Tap an account to see its transactions, or download its statement for the period above."
   },
   "receipts": {
-    "none": "No receipts yet. Receipts from the society's agents appear here.",
+    "none": "No receipts yet. Receipts from the society's agents and the branch counter appear here.",
     "collectedBy": "Collected by {{name}} ({{code}})",
+    "paidAtBranch": "Paid at the branch counter",
+    "accountCount": "{{count}} accounts",
     "share": "Share receipt (PDF)"
   },
   "requests": {
@@ -284,9 +291,9 @@
     "profile": "Profile and KYC",
     "profileHint": "Your details, photo and nominees",
     "receipts": "Receipts",
-    "receiptsHint": "Receipts given by the society's agents",
-    "statement": "Statement",
-    "statementHint": "PDF of all your accounts",
+    "receiptsHint": "Receipts from agents and the branch",
+    "statement": "Statements",
+    "statementHint": "Savings, RD, FD and loan statements as PDF",
     "maturities": "Maturities",
     "maturitiesHint": "When your deposits mature",
     "support": "Help and contact",

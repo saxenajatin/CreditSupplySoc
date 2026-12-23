@@ -49,12 +49,21 @@ export function LoanStatusBadge({ status }: { status: string }) {
   return <Badge tone={tone}>{t(`loans:statuses.${status}`)}</Badge>;
 }
 
-/** Days past due with the asset-classification bucket. */
+export interface AssetClass { code: string; label: string; labelGu: string | null; npa: boolean }
+/** The society's asset classification buckets (setting `loan.classification`), for their labels. */
+export const useAssetClasses = () =>
+  useQuery({ queryKey: ['loan-asset-classes'], queryFn: () => api.get<AssetClass[]>('/loans/asset-classes'), staleTime: 5 * 60_000 });
+
+/** Days past due with the asset-classification bucket, shown by its configured label. */
 export function DpdBadge({ dpd, assetClass }: { dpd: number; assetClass: string | null }) {
   const { t } = useTranslation();
   const fmt = useFmt();
-  if (!dpd && (!assetClass || assetClass === 'STANDARD')) return <Badge tone="green">{assetClass ?? t('loans:current')}</Badge>;
-  return <Badge tone={dpd > 90 ? 'red' : 'amber'}>{t('loans:dpdValue', { count: dpd, days: fmt.num(dpd) })}{assetClass ? ` · ${assetClass}` : ''}</Badge>;
+  const classes = useAssetClasses();
+  const bucket = assetClass ? classes.data?.find((c) => c.code === assetClass) : undefined;
+  // A code no longer in the setting still shows as recorded rather than disappearing.
+  const label = bucket ? fmt.local(bucket.label, bucket.labelGu) : assetClass;
+  if (!dpd && (!assetClass || assetClass === 'STANDARD')) return <Badge tone="green">{label ?? t('loans:current')}</Badge>;
+  return <Badge tone={dpd > 90 ? 'red' : 'amber'}>{t('loans:dpdValue', { count: dpd, days: fmt.num(dpd) })}{label ? ` · ${label}` : ''}</Badge>;
 }
 
 export const isoDate = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);

@@ -56,6 +56,8 @@ import { AgentAllocationService } from './modules/agents/agent-allocation.servic
 import { AgentsService } from './modules/agents/agents.service';
 import { CollectionsService } from './modules/agents/collections.service';
 import { AgentsController, PublicReceiptsController } from './modules/agents/agents.controller';
+import { CounterController } from './modules/counter/counter.controller';
+import { CounterService } from './modules/counter/counter.service';
 import { CustomerService } from './modules/customer/customer.service';
 import { ServiceRequestsService } from './modules/customer/service-requests.service';
 import { CustomerController, ServiceRequestsController } from './modules/customer/customer.controller';
@@ -98,12 +100,12 @@ export class AppModule implements NestModule {
       controllers: [
         HealthController, AuthController, SocietyController, UsersController, ApprovalsController, AccountingController,
         FilesController, MembersController, SavingsController, RdController, FdController, LoansController, DashboardController,
-        AgentsController, PublicReceiptsController, BooksController, CustomerController, ServiceRequestsController,
+        AgentsController, PublicReceiptsController, CounterController, BooksController, CustomerController, ServiceRequestsController,
         ReportsController,
       ],
       providers: [
         SocietyService, UsersService, AccountingService, MembersService, SavingsService, RdService, FdService, LoanServicingService, LoansService,
-        AgentAllocationService, AgentsService, CollectionsService, CustomerService, ServiceRequestsService,
+        AgentAllocationService, AgentsService, CollectionsService, CounterService, CustomerService, ServiceRequestsService,
         ManualVouchersService, BooksService, DayCloseService, BankReconciliationService, YearEndService,
         ReportsService, ReportExportService, ReportTemplatesService,
         { provide: APP_PIPE, useClass: ZodValidationPipe },

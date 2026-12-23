@@ -116,7 +116,8 @@ export function Segmented<K extends string>({ value, onChange, options }: { valu
       {options.map((o) => (
         <Pressable key={o.key} accessibilityRole="tab" accessibilityState={{ selected: value === o.key }} onPress={() => onChange(o.key)}
           style={[s.segItem, value === o.key && { backgroundColor: colors.brand }]}>
-          <Text weight="semibold" style={{ color: value === o.key ? '#fff' : colors.brand, fontSize: 14 }} numberOfLines={1}>{o.label}</Text>
+          <Text weight="semibold" numberOfLines={options.length > 4 ? 2 : 1}
+            style={{ color: value === o.key ? '#fff' : colors.brand, fontSize: options.length > 4 ? 12 : 14, textAlign: 'center' }}>{o.label}</Text>
         </Pressable>
       ))}
     </View>
@@ -164,7 +165,7 @@ export const s = StyleSheet.create({
   btnOutline: { borderWidth: 1, borderColor: colors.brand },
   input: { minHeight: 48, borderWidth: 1, borderColor: colors.border, borderRadius: 8, paddingHorizontal: 12, fontSize: 16, backgroundColor: '#fff', color: colors.text, fontFamily: fonts.regular },
   seg: { flexDirection: 'row', borderWidth: 1, borderColor: colors.brand, borderRadius: 8, overflow: 'hidden', marginBottom: 12 },
-  segItem: { flex: 1, paddingVertical: 10, alignItems: 'center', justifyContent: 'center' },
+  segItem: { flex: 1, paddingVertical: 10, paddingHorizontal: 2, alignItems: 'center', justifyContent: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 6, gap: 8 },
   item: { backgroundColor: colors.card, padding: 14, borderBottomWidth: 1, borderBottomColor: colors.border },
 });

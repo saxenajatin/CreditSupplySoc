@@ -1,6 +1,9 @@
 {
   "dashboard": "$t(terms:dashboard)",
   "members": "$t(terms:members)",
+  "counter": "શાખા કાઉન્ટર",
+  "counterCollection": "ચુકવણી લો",
+  "counterReceipts": "કાઉન્ટર પહોંચ",
   "memberList": "સભ્ય રજિસ્ટર",
   "newMember": "$t(terms:memberRegistration)",
   "expiringDocuments": "મુદત પૂરી થતા કેવાયસી દસ્તાવેજો",
