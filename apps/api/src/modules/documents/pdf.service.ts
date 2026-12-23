@@ -57,7 +57,10 @@ export class PdfService implements OnModuleDestroy {
    */
   private async launchOptions(): Promise<LaunchOptions> {
     if (!this.env.PDF_BROWSER_PATH && (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME)) {
-      const sparticuz = (await import('@sparticuz/chromium')).default;
+      // ESM-only package: a real import() (TypeScript compiles a plain import() to require() in CommonJS).
+      // Not traced by the bundler, so vercel.json includes the package files explicitly.
+      const importEsm = new Function('m', 'return import(m)') as (m: string) => Promise<typeof import('@sparticuz/chromium')>;
+      const sparticuz = (await importEsm('@sparticuz/chromium')).default;
       return { headless: true, executablePath: await sparticuz.executablePath(), args: sparticuz.args };
     }
     return {

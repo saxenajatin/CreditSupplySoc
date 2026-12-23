@@ -59,7 +59,8 @@ const config: ExpoConfig = {
     'expo-localization',
     ['expo-splash-screen', { image: './assets/splash-icon.png', imageWidth: 160, resizeMode: 'contain', backgroundColor: '#1e3a5f' }],
     // Production talks to the API over HTTPS only; development builds may use plain HTTP to an API on the LAN.
-    ['expo-build-properties', { android: { usesCleartextTraffic: !production } }],
+    // useLegacyPackaging: native libraries compressed inside the APK (about half the download size).
+    ['expo-build-properties', { android: { usesCleartextTraffic: !production, useLegacyPackaging: true } }],
     // Release builds are signed with the society's upload key (local builds; see docs/modules/CUSTOMER_MOBILE.md).
     './plugins/withReleaseSigning',
   ],

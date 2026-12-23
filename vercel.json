@@ -1,12 +1,29 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "git": { "deploymentEnabled": false },
+  "git": {
+    "deploymentEnabled": false
+  },
+  "regions": [
+    "bom1"
+  ],
   "installCommand": "npm ci --ignore-scripts",
-  "buildCommand": "npm run build:packages && npm run build -w @cssl/admin-web",
+  "buildCommand": "npm run generate -w @cssl/database && npm run build:packages && npm run build -w @cssl/database -w @cssl/api && npm run build -w @cssl/admin-web",
   "outputDirectory": "apps/admin-web/dist",
+  "functions": {
+    "api/index.js": {
+      "maxDuration": 60,
+      "includeFiles": "{node_modules/.prisma/client/**,node_modules/@sparticuz/chromium/**,node_modules/modern-tar/**,node_modules/@fontsource/noto-*/{package.json,files/*-{latin,gujarati}-{400,700}-normal.woff2}}"
+    }
+  },
   "rewrites": [
-    { "source": "/api/:path*", "destination": "https://API_TUNNEL_HOST/api/:path*" },
-    { "source": "/:path*", "destination": "/index.html" }
+    {
+      "source": "/api/:path*",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/:path*",
+      "destination": "/index.html"
+    }
   ]
 }

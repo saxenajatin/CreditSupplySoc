@@ -12,6 +12,8 @@ type Handler = (req: IncomingMessage, res: ServerResponse) => void;
 let ready: Promise<Handler> | null = null;
 
 async function init(): Promise<Handler> {
+  // Not set as a Vercel variable: NODE_ENV=production there would also make the install skip build tools.
+  process.env.NODE_ENV ??= 'production';
   const app = await createApp(loadEnv());
   await app.init();
   return app.getHttpAdapter().getInstance() as Handler;

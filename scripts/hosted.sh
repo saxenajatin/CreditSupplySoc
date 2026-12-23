@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# FALLBACK ONLY. Since 2026-12-23 the live site runs the API on Vercel with the database on Supabase
+# (see docs/DEPLOYMENT_HOSTED.md). This script points the live site back at the API + database on THIS PC, whose
+# data is an old copy: run it only on purpose (`--fallback`), e.g. while Vercel or Supabase is down.
+#
 # Runs the society system from this PC for the hosted TEST deployment (staging):
 #   local PostgreSQL  ->  API (production build, DEPLOY_STAGE=staging) on 127.0.0.1:$HOSTED_API_PORT
 #   -> Cloudflare quick tunnel (HTTPS, only the API is exposed, never the database)
@@ -6,7 +10,7 @@
 # The quick-tunnel address changes on every start, so the script redeploys the Vercel site each time (~1 min).
 # Keep the window open: Ctrl+C stops the API and the tunnel (the database keeps running).
 #
-# Usage (Git Bash, repo root):  bash scripts/hosted.sh [--no-build] [--no-deploy]
+# Usage (Git Bash, repo root):  bash scripts/hosted.sh --fallback [--no-build] [--no-deploy]
 # Needs: cloudflared on PATH, `npx vercel login` done once, the project linked (`.vercel/project.json`).
 set -euo pipefail
 
@@ -16,14 +20,21 @@ SITE="${HOSTED_SITE_URL:-https://creditsupply.vercel.app}"
 PORT="${HOSTED_API_PORT:-3200}"
 LOGS="$ROOT/logs/hosted"
 mkdir -p "$LOGS"
-BUILD=1 DEPLOY=1
+BUILD=1 DEPLOY=1 FALLBACK=0
 for a in "$@"; do
   case "$a" in
+    --fallback) FALLBACK=1 ;;
     --no-build) BUILD=0 ;;
     --no-deploy) DEPLOY=0 ;;
     *) echo "unknown option $a" >&2; exit 2 ;;
   esac
 done
+
+if [ "$FALLBACK" != 1 ]; then
+  echo "The live site runs on Vercel + Supabase. This script switches it to this PC's OLD local data." >&2
+  echo "Run with --fallback only if you really mean that (see docs/DEPLOYMENT_HOSTED.md)." >&2
+  exit 2
+fi
 
 log() { printf '[hosted %s] %s\n' "$(date +%H:%M:%S)" "$*"; }
 port_open() { (echo >"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
@@ -83,7 +94,7 @@ echo "$TUNNEL" >"$LOGS/tunnel-url.txt"
 # 5. Point the Vercel site at this tunnel.
 if [ "$DEPLOY" = 1 ]; then
   mkdir -p .vercel
-  sed "s#https://API_TUNNEL_HOST#$TUNNEL#" vercel.json >.vercel/vercel.tunnel.json
+  sed "s#https://API_TUNNEL_HOST#$TUNNEL#" deploy/vercel-tunnel/vercel.json >.vercel/vercel.tunnel.json
   log "deploying the Vercel site (admin web, /api -> tunnel)"
   npx --yes vercel@latest deploy --prod --yes --local-config .vercel/vercel.tunnel.json >"$LOGS/deploy.log" 2>&1 \
     || { log "Vercel deploy failed; see $LOGS/deploy.log (API and tunnel keep running)"; }

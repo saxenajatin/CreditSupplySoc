@@ -103,7 +103,11 @@ export class StorageService {
       const out = await this.s3.send(new GetObjectCommand({ Bucket: this.env.S3_BUCKET, Key: meta.storage_key }));
       buffer = Buffer.from(await out.Body!.transformToByteArray());
     } else {
-      buffer = await fs.readFile(this.localPath(meta.storage_key));
+      // A record whose file is gone (e.g. ephemeral staging storage) is a 404, not a server error.
+      buffer = await fs.readFile(this.localPath(meta.storage_key)).catch((e: NodeJS.ErrnoException) => {
+        if (e.code === 'ENOENT') throw notFound('file');
+        throw e;
+      });
     }
     return { buffer, contentType: meta.content_type, name: meta.original_name };
   }
