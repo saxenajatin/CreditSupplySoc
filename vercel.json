@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "npm ci --ignore-scripts",
+  "buildCommand": "npm run build:packages && npm run build -w @cssl/admin-web",
+  "outputDirectory": "apps/admin-web/dist",
+  "rewrites": [
+    { "source": "/api/:path*", "destination": "https://API_TUNNEL_HOST/api/:path*" },
+    { "source": "/:path*", "destination": "/index.html" }
+  ]
+}

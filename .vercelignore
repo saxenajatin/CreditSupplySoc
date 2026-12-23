@@ -1,0 +1,24 @@
+# Vercel builds only the admin web; never upload secrets, member files or build output.
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+storage
+apps/api/storage
+database/.pgdata*
+release-apks
+e2e-out
+**/e2e-out
+logs
+**/node_modules
+**/dist
+**/build
+apps/*-mobile/android
+apps/*-mobile/ios
+*.jks
+*.keystore
+*.apk
+*.aab
+docs/qa
+deploy

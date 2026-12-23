@@ -19,3 +19,6 @@ apps/api/storage/
 node_modules/
 # test-run output (screenshots, state)
 e2e-out/
+# hosted-mode logs, Vercel CLI link
+logs/
+.vercel/
