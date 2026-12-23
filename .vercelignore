@@ -22,3 +22,5 @@ apps/*-mobile/ios
 *.aab
 docs/qa
 deploy
+# Windows-only npm setting (Git Bash as script shell); Vercel builds on Linux
+.npmrc
